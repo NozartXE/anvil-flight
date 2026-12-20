@@ -60,22 +60,46 @@ function drawSky(ctx, state) {
 // One irregular cauliflower head: seeded lumpy outline (never a clean
 // ellipse), a hard dark belly under a lit crown, and striation arcs
 // dragged across the flank. Stacked wild, the tower reads as weather.
-function puffPath(ctx, x, y, rx, ry, seed, roundBottom = false) {
+function puffPath(ctx, x, y, rx, ry, seed, roundBottom = false, opts = {}) {
   const n = 11;
-  const under = roundBottom ? 1.08 : 0.62;
+  const under = roundBottom ? 1.08 : (opts.under ?? 0.62);
+  const amp = opts.lump ?? 0.44; // wild lumps: no two heads share a silhouette
+  const lean = opts.lean ?? 0; // top sheared sideways vs the belly
   ctx.beginPath();
   for (let i = 0; i <= n; i++) {
     const a = (i / n) * Math.PI * 2;
-    const lump = 0.78 + hash2(seed, i % n, 131) * 0.44;
-    const px = x + Math.cos(a) * rx * lump;
+    const lump = 1 - amp / 2 + hash2(seed, i % n, 131) * amp;
+    const px = x + Math.cos(a) * rx * lump - Math.sin(a) * rx * lean;
     // Flatten the underside: storm tiers sit on a shelf, they don't ball.
     // Mammatus pouches are the exception — they hang, so they stay round.
     const py = y + Math.sin(a) * ry * lump * (Math.sin(a) > 0 ? under : 1.12);
     if (i === 0) ctx.moveTo(px, py);
     else {
       const pa = ((i - 0.5) / n) * Math.PI * 2;
-      const qx = x + Math.cos(pa) * rx * 1.04, qy = y + Math.sin(pa) * ry * (Math.sin(pa) > 0 ? under + 0.08 : 1.18);
+      const qx = x + Math.cos(pa) * rx * 1.04 - Math.sin(pa) * rx * lean;
+      const qy = y + Math.sin(pa) * ry * (Math.sin(pa) > 0 ? under + 0.08 : 1.18);
       ctx.quadraticCurveTo(qx, qy, px, py);
+    }
+  }
+  ctx.closePath();
+}
+
+// Irregular churn blob: seeded ragged outline, never a clean ellipse —
+// a smooth oval edge is exactly what reads as a pasted-on trace.
+function blobPath(ctx, x, y, rx, ry, seed) {
+  const n = 9;
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const lump = 0.58 + hash2(seed, i % n, 149) * 0.72;
+    const px = x + Math.cos(a) * rx * lump;
+    const py = y + Math.sin(a) * ry * (0.6 + hash2(seed, i % n, 151) * 0.66);
+    if (i === 0) ctx.moveTo(px, py);
+    else {
+      const pa = ((i - 0.5) / n) * Math.PI * 2;
+      ctx.quadraticCurveTo(
+        x + Math.cos(pa) * rx * (0.72 + hash2(seed, i, 153) * 0.5),
+        y + Math.sin(pa) * ry * (0.7 + hash2(seed, i, 155) * 0.5), px, py);
     }
   }
   ctx.closePath();
@@ -87,27 +111,46 @@ function puff(ctx, x, y, rx, ry, tone, seed = 1, opts = {}) {
   g.addColorStop(0.42, tone.mid);
   g.addColorStop(0.78, tone.dark);
   g.addColorStop(1, tone.belly);
-  puffPath(ctx, x, y, rx, ry, seed, opts.roundBottom);
+  puffPath(ctx, x, y, rx, ry, seed, opts.roundBottom, opts);
   ctx.fillStyle = g;
   ctx.fill();
   ctx.save();
-  puffPath(ctx, x, y, rx, ry, seed, opts.roundBottom);
+  puffPath(ctx, x, y, rx, ry, seed, opts.roundBottom, opts);
   ctx.clip();
-  // Hard-edged dark belly: the tier's shadowed underside.
+  // Hard-edged dark belly: the tier's shadowed underside. opts.belly
+  // scales its contrast (mammatus hangs paler than the tower tiers).
+  const bellyK = opts.belly ?? 1;
   const bg = ctx.createLinearGradient(0, y - ry * 0.1, 0, y + ry * 0.85);
   bg.addColorStop(0, "rgba(24,32,40,0)");
-  bg.addColorStop(0.55, "rgba(24,32,40,0.34)");
-  bg.addColorStop(1, "rgba(16,22,30,0.5)");
+  bg.addColorStop(0.55, `rgba(24,32,40,${0.34 * bellyK})`);
+  bg.addColorStop(1, `rgba(16,22,30,${0.5 * bellyK})`);
   ctx.fillStyle = bg;
   ctx.fillRect(x - rx * 1.3, y - ry * 0.1, rx * 2.6, ry);
+  if (opts.texture) {
+    // Textured underside: seeded dark/light blotches churned through the
+    // belly so a close tier is weather, not a smooth shaded disc.
+    for (let b = 0; b < 7; b++) {
+      const bx = x + (hash2(seed, b, 157) - 0.5) * rx * 1.7;
+      const by = y + ry * (0.05 + hash2(seed, b, 159) * 0.75);
+      const br = rx * (0.16 + hash2(seed, b, 161) * 0.3);
+      ctx.fillStyle = hash2(seed, b, 163) > 0.42
+        ? `rgba(18,26,34,${0.08 + hash2(seed, b, 165) * 0.14})`
+        : `rgba(226,234,230,${0.08 + hash2(seed, b, 165) * 0.14})`;
+      blobPath(ctx, bx, by, br, br * (0.34 + hash2(seed, b, 167) * 0.4), seed * 3 + b * 17);
+      ctx.fill();
+    }
+  }
   // Striations: wind-sheared lines dragged across the flank.
-  ctx.strokeStyle = "rgba(30,40,50,0.30)";
+  ctx.strokeStyle = `rgba(30,40,50,${opts.striateAlpha ?? 0.3})`;
   ctx.lineWidth = Math.max(1, ry * 0.07);
-  for (let sLine = 0; sLine < 3; sLine++) {
-    const yy = y - ry * 0.28 + sLine * ry * 0.34 + (hash2(seed, sLine, 137) - 0.5) * ry * 0.16;
+  const nStriate = opts.striations ?? 3;
+  for (let sLine = 0; sLine < nStriate; sLine++) {
+    const sf = nStriate === 1 ? 0.5 : sLine / (nStriate - 1);
+    const yy = y - ry * 0.34 + sf * ry * 0.92 + (hash2(seed, sLine, 137) - 0.5) * ry * 0.22;
     ctx.beginPath();
-    ctx.moveTo(x - rx * (0.95 - sLine * 0.14), yy + ry * 0.14);
-    ctx.quadraticCurveTo(x + rx * 0.1, yy - ry * 0.2, x + rx * (0.9 - sLine * 0.1), yy - ry * 0.05);
+    ctx.moveTo(x - rx * (0.98 - sf * 0.3), yy + ry * 0.14);
+    ctx.quadraticCurveTo(x + rx * (hash2(seed, sLine, 139) - 0.5) * 0.5, yy - ry * 0.2,
+      x + rx * (0.92 - sf * 0.24), yy - ry * (0.02 + hash2(seed, sLine, 141) * 0.12));
     ctx.stroke();
   }
   ctx.restore();
@@ -175,8 +218,10 @@ function drawStorm(ctx, state, project) {
   ctx.moveTo(cx - towerW * 1.15, topY + towerH * 0.1);
   ctx.quadraticCurveTo(cx + towerW * 0.4, topY + towerH * 0.16, cx + towerW * 1.95, topY + towerH * 0.13);
   ctx.stroke();
-  // Tower body: tiers of wild-sized heads — a few big shoulders, small
-  // satellite lumps in the gaps, nothing on a grid.
+  // Tower body: tiers of TALL wild-sized heads — narrower and deeper
+  // than a shelf disc, each carrying stacked sub-lobes, ragged toothed
+  // undersides and heavy striation, so a frame-filling tower (hail
+  // shot) reads as boiling cauliflower, never a stack of saucers.
   const tiers = 10;
   for (let tier = 0; tier < tiers; tier++) {
     const t = tier / (tiers - 1); // 0 at base, 1 at top
@@ -189,42 +234,114 @@ function drawStorm(ctx, state, project) {
       const jitter = (hash2(tier, i, 37) - 0.5) * towerW * 0.52;
       const x = cx + fx * halfW + jitter + t * towerW * 0.16;
       const wild = 0.52 + Math.pow(hash2(i, tier, 43), 1.4) * 1.15; // 0.52-1.67
-      const rx = towerW * 0.27 * (1 - Math.abs(fx) * 0.22) * wild;
-      const ry = towerH * 0.115 * (0.65 + hash2(i, tier, 47) * 0.8);
-      puff(ctx, x, y + (hash2(i, tier, 41) - 0.5) * towerH * 0.13, rx, ry, tone, tier * 61 + i * 7 + 11);
+      const rx = towerW * 0.205 * (1 - Math.abs(fx) * 0.22) * wild;
+      const ry = towerH * 0.175 * (0.62 + hash2(i, tier, 47) * 0.95);
+      const hy = y + (hash2(i, tier, 41) - 0.5) * towerH * 0.17;
+      const seed = tier * 61 + i * 7 + 11;
+      const headOpts = {
+        rim: 0.5, lump: 0.54, under: 0.8, texture: true, belly: 0.82,
+        striations: 5, striateAlpha: 0.3,
+        lean: (hash2(i, tier, 169) - 0.5) * 0.34,
+      };
+      puff(ctx, x, hy, rx, ry, tone, seed, headOpts);
+      // Stacked sub-lobes riding the head's crown and flank: thickness
+      // you can see, breaking the single-disc silhouette.
+      const subs = 1 + Math.floor(hash2(i, tier, 171) * 2); // 1-2
+      for (let s = 0; s < subs; s++) {
+        puff(ctx,
+          x + (hash2(seed, s, 173) - 0.5) * rx * 1.25,
+          hy - ry * (0.55 + hash2(seed, s, 175) * 0.55),
+          rx * (0.42 + hash2(seed, s, 177) * 0.4),
+          ry * (0.5 + hash2(seed, s, 179) * 0.45),
+          tone, seed * 5 + s * 31 + 3,
+          { rim: 0.55, lump: 0.58, under: 0.85, texture: true, belly: 0.82, striations: 3, striateAlpha: 0.28 });
+      }
     }
     // One small satellite lump breaking the tier edge.
     const side = hash2(tier, 9, 49) > 0.5 ? 1 : -1;
     puff(ctx, cx + side * halfW * (1.02 + hash2(tier, 11, 49) * 0.3) + t * towerW * 0.16,
-      y - towerH * 0.03, towerW * (0.1 + hash2(tier, 13, 49) * 0.08), towerH * 0.07, tone, 700 + tier * 19);
-    // Hard shadow shelf under each tier: layered, not stacked balls.
-    ctx.strokeStyle = "rgba(22,30,38,0.45)";
-    ctx.lineWidth = Math.max(1.4, towerH * 0.02);
-    ctx.beginPath();
-    ctx.ellipse(cx + t * towerW * 0.16, y + towerH * 0.055, halfW * 0.98, towerH * 0.045, 0, 0.12, Math.PI - 0.12);
-    ctx.stroke();
+      y - towerH * 0.03, towerW * (0.09 + hash2(tier, 13, 49) * 0.07), towerH * 0.1, tone, 700 + tier * 19,
+      { rim: 0.5, lump: 0.56, under: 0.85, texture: true, belly: 0.82, striations: 4, striateAlpha: 0.3 });
+    // Ragged toothed shadow under the tier — broken segments with
+    // hanging teeth at uneven depths, NEVER one clean ellipse arc
+    // (that arc is what turned each tier into a saucer rim).
+    const shelfCx = cx + t * towerW * 0.16;
+    ctx.lineCap = "round";
+    for (let seg = 0; seg < 16; seg++) {
+      if (hash2(tier, seg, 181) < 0.18) continue; // gaps in the shadow
+      const sf0 = seg / 16, sf1 = (seg + 0.72 + hash2(tier, seg, 183) * 0.5) / 16;
+      const sx0 = shelfCx + (sf0 - 0.5) * 2 * halfW * 1.02;
+      const sx1 = shelfCx + (sf1 - 0.5) * 2 * halfW * 1.02;
+      const sag0 = Math.sin(sf0 * Math.PI) * towerH * 0.035;
+      const sag1 = Math.sin(Math.min(1, sf1) * Math.PI) * towerH * 0.035;
+      const sy0 = y + towerH * 0.07 + sag0 + (hash2(tier, seg, 185) - 0.5) * towerH * 0.045;
+      const sy1 = y + towerH * 0.07 + sag1 + (hash2(tier, seg + 40, 185) - 0.5) * towerH * 0.045;
+      ctx.strokeStyle = `rgba(22,30,38,${0.26 + hash2(tier, seg, 187) * 0.3})`;
+      ctx.lineWidth = Math.max(1.3, towerH * (0.012 + hash2(tier, seg, 189) * 0.02));
+      ctx.beginPath();
+      ctx.moveTo(sx0, sy0);
+      ctx.quadraticCurveTo((sx0 + sx1) / 2, Math.max(sy0, sy1) + towerH * 0.014, sx1, sy1);
+      ctx.stroke();
+      // Hanging tooth: a small dark lobe dripping off the underside.
+      if (hash2(tier, seg, 191) > 0.45) {
+        const tx = (sx0 + sx1) / 2 + (hash2(tier, seg, 193) - 0.5) * towerW * 0.05;
+        const tr = towerW * (0.035 + hash2(tier, seg, 195) * 0.055);
+        ctx.fillStyle = `rgba(24,33,42,${0.3 + hash2(tier, seg, 197) * 0.28})`;
+        blobPath(ctx, tx, Math.max(sy0, sy1) + tr * 0.5, tr, tr * (0.9 + hash2(tier, seg, 199) * 0.9),
+          tier * 101 + seg * 13);
+        ctx.fill();
+      }
+    }
   }
   // Mammatus: pouches hanging from the anvil underside, drawn AFTER the
-  // tower so they stay visible against its top tiers. Round-bottomed,
-  // uneven drops and widths, dark bellies with a lit upper-left shoulder
-  // — sagging storm underside, not a row of grapes.
-  const mammaTone = { lit: "#ccd6d0", mid: "#82939c", dark: "#4e5e68", belly: "#36454f", rim: "rgba(255,240,205,0.5)" };
-  for (let i = 0; i < 13; i++) {
-    if (hash2(i, 17, 33) < 0.16) continue; // gaps: pouches cluster, not a bead row
-    const t = i / 12;
-    const x = cx - towerW * 0.98 + t * towerW * 2.72 + (hash2(i, 3, 33) - 0.5) * towerW * 0.3;
-    const drop = towerH * (0.12 + Math.abs(t - 0.42) * 0.05 + hash2(i, 5, 33) * 0.13);
-    const rx = towerW * (0.07 + Math.pow(hash2(i, 7, 33), 1.4) * 0.13);
-    const ry = towerH * (0.045 + hash2(i, 9, 33) * 0.05);
-    const y = topY + drop;
-    // Contact shadow the pouch casts on the tower behind it.
-    ctx.fillStyle = "rgba(22,30,38,0.24)";
-    ctx.beginPath(); ctx.ellipse(x + rx * 0.24, y + ry * 0.72, rx * 1.06, ry * 0.52, 0, 0, Math.PI * 2); ctx.fill();
-    puff(ctx, x, y, rx, ry, mammaTone, 400 + i * 13, { rim: 0.25, roundBottom: true });
-    // Lit shoulder where the pouch leaves the anvil underside.
-    ctx.strokeStyle = "rgba(246,238,214,0.5)";
-    ctx.lineWidth = Math.max(1.2, ry * 0.16);
-    ctx.beginPath(); ctx.ellipse(x, y - ry * 0.1, rx * 0.82, ry * 0.92, 0, Math.PI * 1.08, Math.PI * 1.62); ctx.stroke();
+  // tower so they stay visible against its top tiers. CLUSTERED, not
+  // spaced: irregular cluster centres with 1-3 overlapping pouches of
+  // wildly different size, drop, aspect and lean, pale low-contrast
+  // bellies — a sagging storm underside, never a row of dark beads.
+  const mammaTones = [
+    { lit: "#d6ded8", mid: "#95a6ad", dark: "#667985", belly: "#4e606b", rim: "rgba(255,240,205,0.4)" },
+    { lit: "#c9d4d2", mid: "#879aa2", dark: "#5b6e79", belly: "#465763", rim: "rgba(255,240,205,0.35)" },
+    { lit: "#e0e4da", mid: "#a3b2b2", dark: "#72858c", belly: "#576a72", rim: "rgba(255,240,205,0.45)" },
+  ];
+  let mammaX = cx - towerW * 1.04;
+  for (let c = 0; c < 9 && mammaX < cx + towerW * 1.82; c++) {
+    // Wild cluster spacing: tight groups, then a bare stretch of underside.
+    mammaX += towerW * (0.06 + Math.pow(hash2(c, 21, 33), 1.6) * 0.52);
+    const members = 1 + Math.floor(hash2(c, 23, 33) * 3); // 1-3 overlapping
+    const clusterDrop = towerH * (0.1 + hash2(c, 25, 33) * 0.16);
+    for (let m = 0; m < members; m++) {
+      const seed = 400 + c * 37 + m * 13;
+      const x = mammaX + (hash2(seed, 3, 33) - 0.5) * towerW * 0.24;
+      const drop = clusterDrop + towerH * (hash2(seed, 5, 33) - 0.32) * 0.17;
+      const rx = towerW * (0.035 + Math.pow(hash2(seed, 7, 33), 1.7) * 0.19);
+      // Aspect varies hard: tall narrow sacks beside wide shallow swells.
+      const ry = rx * (0.42 + hash2(seed, 9, 33) * 1.15) + towerH * 0.012;
+      const y = topY + drop;
+      ctx.save();
+      ctx.globalAlpha = 0.8 + hash2(seed, 11, 33) * 0.2;
+      // Faint contact shadow only — a strong one stamps each pouch out
+      // as a separate dark bead against the tower.
+      ctx.fillStyle = `rgba(22,30,38,${0.05 + hash2(seed, 13, 33) * 0.08})`;
+      blobPath(ctx, x + rx * 0.3, y + ry * 0.78, rx * 1.05, ry * 0.5, seed * 3);
+      ctx.fill();
+      puff(ctx, x, y, rx, ry, mammaTones[Math.floor(hash2(seed, 15, 33) * 3)], seed, {
+        rim: 0.14 + hash2(seed, 17, 33) * 0.16, roundBottom: true,
+        belly: 0.32 + hash2(seed, 19, 33) * 0.3, // low-contrast belly
+        lump: 0.58 + hash2(seed, 27, 33) * 0.3,
+        lean: (hash2(seed, 29, 33) - 0.5) * 0.5,
+        striations: 2, striateAlpha: 0.16,
+      });
+      // Lit shoulder on some pouches only, broken arc, varied strength.
+      if (hash2(seed, 31, 33) > 0.38) {
+        ctx.strokeStyle = `rgba(246,238,214,${0.2 + hash2(seed, 35, 33) * 0.3})`;
+        ctx.lineWidth = Math.max(1, ry * 0.13);
+        const a0 = Math.PI * (1.02 + hash2(seed, 37, 33) * 0.2);
+        ctx.beginPath();
+        ctx.ellipse(x, y - ry * 0.1, rx * 0.82, ry * 0.92, 0, a0, a0 + Math.PI * (0.24 + hash2(seed, 39, 33) * 0.34));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
   // Dark ragged shelf-cloud base, the storm's brow over the rain shaft.
   for (let i = 0; i < 8; i++) {
@@ -560,35 +677,52 @@ function drawFront(ctx, state, project) {
     const y = topY + 12 + fy * (wallH - 6);
     const r = 24 + Math.pow(hash2(i, 25, 141), 1.35) * 96 * (0.55 + fy * 0.65);
     const dark = hash2(i, 27, 141) > 0.46;
-    const a = 0.1 + hash2(i, 29, 141) * 0.16;
-    const rg = ctx.createRadialGradient(x, y - r * 0.38, 2, x, y + r * 0.16, r);
-    if (dark) {
-      rg.addColorStop(0, `rgba(102,70,38,${a * 0.5})`);
-      rg.addColorStop(0.45, `rgba(92,62,34,${a * 0.75})`);
-      rg.addColorStop(1, "rgba(92,62,34,0)");
-    } else {
-      rg.addColorStop(0, `rgba(238,206,150,${a + 0.04})`);
-      rg.addColorStop(0.42, `rgba(214,172,112,${a * 0.5})`);
-      rg.addColorStop(1, "rgba(214,172,112,0)");
+    const a = 0.07 + hash2(i, 29, 141) * 0.11;
+    // Each lobe is a CLUSTER of 3-5 overlapping ragged blobs at uneven
+    // offsets/scales with a fast-fading gradient — the union has no
+    // oval outline left to read as a pale trace on the wall.
+    const parts = 3 + Math.floor(hash2(i, 31, 141) * 3);
+    for (let p = 0; p < parts; p++) {
+      const seed = i * 41 + p * 7 + 3;
+      const px = x + (hash2(seed, 1, 201) - 0.5) * r * 1.7;
+      const py = y + (hash2(seed, 2, 201) - 0.5) * r * 0.62;
+      const pr = r * (0.34 + hash2(seed, 3, 201) * 0.52);
+      const rg = ctx.createRadialGradient(px, py - pr * 0.4, 2, px, py + pr * 0.14, pr);
+      if (dark) {
+        rg.addColorStop(0, `rgba(102,70,38,${a * 0.55})`);
+        rg.addColorStop(0.38, `rgba(92,62,34,${a * 0.7})`);
+        rg.addColorStop(0.72, "rgba(92,62,34,0)");
+        rg.addColorStop(1, "rgba(92,62,34,0)");
+      } else {
+        rg.addColorStop(0, `rgba(238,206,150,${a * 0.78})`);
+        rg.addColorStop(0.34, `rgba(214,172,112,${a * 0.34})`);
+        rg.addColorStop(0.68, "rgba(214,172,112,0)");
+        rg.addColorStop(1, "rgba(214,172,112,0)");
+      }
+      ctx.fillStyle = rg;
+      blobPath(ctx, px, py, pr * (1.15 + hash2(seed, 4, 201) * 0.9),
+        pr * (0.4 + hash2(seed, 5, 201) * 0.42), seed);
+      ctx.fill();
     }
-    ctx.fillStyle = rg;
-    ctx.beginPath();
-    ctx.ellipse(x, y, r * (1.45 + hash2(i, 31, 141) * 0.8), r * 0.46,
-      (hash2(i, 33, 141) - 0.5) * 0.4, 0, Math.PI * 2);
-    ctx.fill();
   }
-  // Small tight knots where lobes collide — the grain of the churn.
+  // Small tight knots where lobes collide — the grain of the churn,
+  // ragged blobs in pairs, never single pale ovals.
   for (let i = 0; i < 80; i++) {
     const fx = hash2(i, 35, 143), fy = Math.pow(hash2(i, 37, 143), 0.9);
     const x = left.x + (right.x - left.x) * fx;
     const y = topY + 10 + fy * wallH;
     const r = 7 + hash2(i, 39, 143) * 26;
-    ctx.fillStyle = hash2(i, 41, 143) > 0.5
-      ? `rgba(84,56,30,${0.09 + hash2(i, 43, 143) * 0.14})`
-      : `rgba(242,214,160,${0.07 + hash2(i, 43, 143) * 0.12})`;
-    ctx.beginPath();
-    ctx.ellipse(x, y, r * 1.5, r * 0.62, (hash2(i, 45, 143) - 0.5) * 0.5, 0, Math.PI * 2);
-    ctx.fill();
+    const darkKnot = hash2(i, 41, 143) > 0.5;
+    for (let p = 0; p < 2; p++) {
+      const seed = i * 29 + p * 11 + 5;
+      ctx.fillStyle = darkKnot
+        ? `rgba(84,56,30,${0.07 + hash2(seed, 43, 143) * 0.11})`
+        : `rgba(242,214,160,${0.045 + hash2(seed, 43, 143) * 0.08})`;
+      blobPath(ctx, x + (hash2(seed, 1, 203) - 0.5) * r * 1.1,
+        y + (hash2(seed, 2, 203) - 0.5) * r * 0.55,
+        r * (0.7 + hash2(seed, 3, 203) * 0.8), r * (0.32 + hash2(seed, 4, 203) * 0.4), seed);
+      ctx.fill();
+    }
   }
   // Curved horizontal striations dragged through the face by the
   // outflow: long bowed bands, dark under lit, never straight rules.
@@ -617,12 +751,22 @@ function drawFront(ctx, state, project) {
     const baseCrest = crest[Math.min(crest.length - 1, Math.floor(fx * crest.length))];
     const yy = baseCrest.y + (hash2(i, 8, 63) - 0.5) * 30 + Math.sin(state.time * 2.4 + i * 1.7) * 5;
     const r = 20 + Math.pow(hash2(i, 4, 61), 1.3) * 74;
-    const rg = ctx.createRadialGradient(x, yy - r * 0.34, 2, x, yy, r);
-    rg.addColorStop(0, "rgba(230,198,142,0.85)");
-    rg.addColorStop(0.55, "rgba(172,128,78,0.62)");
-    rg.addColorStop(1, "rgba(150,110,66,0)");
-    ctx.fillStyle = rg;
-    ctx.beginPath(); ctx.ellipse(x, yy, r * 1.25, r * 0.82, 0, 0, Math.PI * 2); ctx.fill();
+    // Crest head as 3 ragged sub-blobs: boiling dust, no smooth oval cap.
+    for (let p = 0; p < 3; p++) {
+      const seed = i * 37 + p * 13 + 7;
+      const px = x + (hash2(seed, 1, 205) - 0.5) * r * 1.9;
+      const py = yy + (hash2(seed, 2, 205) - 0.5) * r * 0.6;
+      const pr = r * (0.5 + hash2(seed, 3, 205) * 0.55);
+      const rg = ctx.createRadialGradient(px, py - pr * 0.36, 2, px, py, pr);
+      rg.addColorStop(0, "rgba(230,198,142,0.62)");
+      rg.addColorStop(0.5, "rgba(172,128,78,0.55)");
+      rg.addColorStop(0.82, "rgba(150,110,66,0)");
+      rg.addColorStop(1, "rgba(150,110,66,0)");
+      ctx.fillStyle = rg;
+      blobPath(ctx, px, py, pr * (1.05 + hash2(seed, 4, 205) * 0.55),
+        pr * (0.62 + hash2(seed, 5, 205) * 0.5), seed);
+      ctx.fill();
+    }
   }
   // Horizontal dust streaks tearing south under the crest.
   ctx.strokeStyle = "rgba(226,196,148,0.4)";
