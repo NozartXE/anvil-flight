@@ -108,8 +108,8 @@ function blobPath(ctx, x, y, rx, ry, seed) {
 function puff(ctx, x, y, rx, ry, tone, seed = 1, opts = {}) {
   const g = ctx.createRadialGradient(x + rx * 0.45, y - ry * 0.85, rx * 0.08, x - rx * 0.2, y + ry * 0.3, rx * 1.25);
   g.addColorStop(0, tone.lit);
-  g.addColorStop(0.55, tone.mid);
-  g.addColorStop(0.88, tone.dark);
+  g.addColorStop(0.66, tone.mid);
+  g.addColorStop(0.94, tone.dark);
   g.addColorStop(1, tone.belly);
   puffPath(ctx, x, y, rx, ry, seed, opts.roundBottom, opts);
   ctx.fillStyle = g;
@@ -122,8 +122,8 @@ function puff(ctx, x, y, rx, ry, tone, seed = 1, opts = {}) {
   const bellyK = opts.belly ?? 1;
   const bg = ctx.createLinearGradient(0, y - ry * 0.1, 0, y + ry * 0.85);
   bg.addColorStop(0, "rgba(24,32,40,0)");
-  bg.addColorStop(0.55, `rgba(24,32,40,${0.34 * bellyK})`);
-  bg.addColorStop(1, `rgba(16,22,30,${0.5 * bellyK})`);
+  bg.addColorStop(0.55, `rgba(24,32,40,${0.25 * bellyK})`);
+  bg.addColorStop(1, `rgba(16,22,30,${0.37 * bellyK})`);
   ctx.fillStyle = bg;
   ctx.fillRect(x - rx * 1.3, y - ry * 0.1, rx * 2.6, ry);
   if (opts.texture) {
@@ -168,9 +168,9 @@ function puff(ctx, x, y, rx, ry, tone, seed = 1, opts = {}) {
 }
 
 const TONES = {
-  base: { lit: "#7e8d97", mid: "#5d6e79", dark: "#40515d", belly: "#2d3c47", rim: "rgba(240,220,180,0.3)" },
+  base: { lit: "#96a6ae", mid: "#75868f", dark: "#556873", belly: "#41535f", rim: "rgba(240,220,180,0.45)" },
   mid: { lit: "#e4eae4", mid: "#9db0b1", dark: "#677b86", belly: "#475965", rim: "rgba(255,236,196,0.7)" },
-  top: { lit: "#f6f0e0", mid: "#bfcbc9", dark: "#7c8b93", belly: "#4c5c66", rim: "rgba(255,240,205,0.95)" },
+  top: { lit: "#f6f0e0", mid: "#c6d2cf", dark: "#8a999f", belly: "#62737c", rim: "rgba(255,240,205,0.95)" },
 };
 
 function drawStorm(ctx, state, project) {
@@ -212,8 +212,8 @@ function drawStorm(ctx, state, project) {
     puff(ctx, x, y, towerW * (0.09 + hash2(i, 16, 31) * 0.11),
       towerH * (0.07 + hash2(i, 18, 31) * 0.05), TONES.top, 560 + i * 29, { rim: 0.35 });
   }
-  ctx.strokeStyle = "rgba(30,40,50,0.5)";
-  ctx.lineWidth = Math.max(1.6, towerH * 0.016);
+  ctx.strokeStyle = "rgba(30,40,50,0.26)";
+  ctx.lineWidth = Math.max(1.2, towerH * 0.011);
   ctx.beginPath();
   ctx.moveTo(cx - towerW * 1.15, topY + towerH * 0.1);
   ctx.quadraticCurveTo(cx + towerW * 0.4, topY + towerH * 0.16, cx + towerW * 1.95, topY + towerH * 0.13);
@@ -239,8 +239,9 @@ function drawStorm(ctx, state, project) {
       const hy = y + (hash2(i, tier, 41) - 0.5) * towerH * 0.17;
       const seed = tier * 61 + i * 7 + 11;
       const headOpts = {
-        rim: 0.68, lump: 0.38, under: 0.8, texture: true, belly: 0.56,
-        striations: 3, striateAlpha: 0.17,
+        rim: 0.68, lump: 0.38, under: 0.8, texture: true,
+        belly: t < 0.3 ? 0.34 : 0.56,
+        striations: 3, striateAlpha: t < 0.3 ? 0.11 : 0.17,
         lean: (hash2(i, tier, 169) - 0.5) * 0.34,
       };
       puff(ctx, x, hy, rx, ry, tone, seed, headOpts);
@@ -254,14 +255,14 @@ function drawStorm(ctx, state, project) {
           rx * (0.42 + hash2(seed, s, 177) * 0.4),
           ry * (0.5 + hash2(seed, s, 179) * 0.45),
           tone, seed * 5 + s * 31 + 3,
-          { rim: 0.62, lump: 0.42, under: 0.85, texture: true, belly: 0.56, striations: 2, striateAlpha: 0.16 });
+          { rim: 0.62, lump: 0.42, under: 0.85, texture: true, belly: t < 0.3 ? 0.34 : 0.56, striations: 2, striateAlpha: 0.14 });
       }
     }
     // One small satellite lump breaking the tier edge.
     const side = hash2(tier, 9, 49) > 0.5 ? 1 : -1;
     puff(ctx, cx + side * halfW * (1.02 + hash2(tier, 11, 49) * 0.3) + t * towerW * 0.16,
       y - towerH * 0.03, towerW * (0.09 + hash2(tier, 13, 49) * 0.07), towerH * 0.1, tone, 700 + tier * 19,
-      { rim: 0.62, lump: 0.42, under: 0.85, texture: true, belly: 0.56, striations: 2, striateAlpha: 0.17 });
+      { rim: 0.62, lump: 0.42, under: 0.85, texture: true, belly: t < 0.3 ? 0.34 : 0.56, striations: 2, striateAlpha: 0.15 });
     // Ragged toothed shadow under the tier — broken segments with
     // hanging teeth at uneven depths, NEVER one clean ellipse arc
     // (that arc is what turned each tier into a saucer rim).
@@ -299,9 +300,9 @@ function drawStorm(ctx, state, project) {
   // wildly different size, drop, aspect and lean, pale low-contrast
   // bellies — a sagging storm underside, never a row of dark beads.
   const mammaTones = [
-    { lit: "#e2e8e0", mid: "#aebfc0", dark: "#82969e", belly: "#647982", rim: "rgba(255,240,205,0.4)" },
-    { lit: "#d8e2de", mid: "#a2b4b8", dark: "#758b94", belly: "#5c707a", rim: "rgba(255,240,205,0.35)" },
-    { lit: "#eaeee2", mid: "#bcc8c2", dark: "#8ea2a6", belly: "#6e838a", rim: "rgba(255,240,205,0.45)" },
+    { lit: "#e8ede4", mid: "#bfcdc9", dark: "#93a7ac", belly: "#768a91", rim: "rgba(255,240,205,0.4)" },
+    { lit: "#e0e8e2", mid: "#b4c4c2", dark: "#869aa1", belly: "#6e828a", rim: "rgba(255,240,205,0.35)" },
+    { lit: "#eff2e6", mid: "#c9d4cb", dark: "#9fb0b0", belly: "#81959a", rim: "rgba(255,240,205,0.45)" },
   ];
   let mammaX = cx - towerW * 1.04;
   for (let c = 0; c < 9 && mammaX < cx + towerW * 1.82; c++) {
@@ -318,15 +319,15 @@ function drawStorm(ctx, state, project) {
       const ry = rx * (0.42 + hash2(seed, 9, 33) * 1.15) + towerH * 0.012;
       const y = topY + drop;
       ctx.save();
-      ctx.globalAlpha = 0.64 + hash2(seed, 11, 33) * 0.2;
+      ctx.globalAlpha = 0.5 + hash2(seed, 11, 33) * 0.18;
       // Faint contact shadow only — a strong one stamps each pouch out
       // as a separate dark bead against the tower.
-      ctx.fillStyle = `rgba(22,30,38,${0.05 + hash2(seed, 13, 33) * 0.08})`;
+      ctx.fillStyle = `rgba(22,30,38,${0.03 + hash2(seed, 13, 33) * 0.05})`;
       blobPath(ctx, x + rx * 0.3, y + ry * 0.78, rx * 1.05, ry * 0.5, seed * 3);
       ctx.fill();
       puff(ctx, x, y, rx, ry, mammaTones[Math.floor(hash2(seed, 15, 33) * 3)], seed, {
         rim: 0.14 + hash2(seed, 17, 33) * 0.16, roundBottom: true,
-        belly: 0.16 + hash2(seed, 19, 33) * 0.2, // low-contrast belly
+        belly: 0.1 + hash2(seed, 19, 33) * 0.14, // low-contrast belly
         lump: 0.58 + hash2(seed, 27, 33) * 0.3,
         lean: (hash2(seed, 29, 33) - 0.5) * 0.5,
         striations: 1, striateAlpha: 0.08,
@@ -349,7 +350,7 @@ function drawStorm(ctx, state, project) {
     const rx = towerW * (0.22 + hash2(i, 2, 51) * 0.24);
     puff(ctx, cx + fx * towerW * 1.9 + (hash2(i, 4, 51) - 0.5) * towerW * 0.2,
       baseY + towerH * (0.01 + hash2(i, 6, 51) * 0.045), rx, towerH * 0.065, TONES.base, 900 + i * 23,
-      { rim: 0.5, lump: 0.4, belly: 0.6, striations: 2, striateAlpha: 0.16 });
+      { rim: 0.62, lump: 0.4, belly: 0.36, striations: 2, striateAlpha: 0.11 });
   }
   // Lightning: branched bolt from base to fields, brief and bright.
   const bolt = lightningAt(state.time);
@@ -637,22 +638,33 @@ function drawFront(ctx, state, project) {
   // straight-topped band. Crest points are world-projected so the wall
   // looms correctly as it closes on the strip.
   const crest = [];
-  for (let i = 0; i <= 22; i++) {
-    const wx = -3200 + (6400 * i) / 22;
+  for (let i = 0; i <= 30; i++) {
+    const wx = -3200 + (6400 * i) / 30;
     const alt = 560 + hash2(i, 2, 61) * 720 + Math.sin(state.time * 1.6 + i * 1.9) * 46;
     const pt = project(wx, y, alt);
     if (pt) crest.push(pt);
   }
   if (crest.length < 3) return;
+  // Crest outline smoothed through segment midpoints: boiling humps,
+  // never straight dune/mountain facets between crest points.
+  const crestPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(crest[0].x, crest[0].y);
+    for (let i = 1; i < crest.length - 1; i++) {
+      const mx = (crest[i].x + crest[i + 1].x) / 2;
+      const my = (crest[i].y + crest[i + 1].y) / 2;
+      ctx.quadraticCurveTo(crest[i].x, crest[i].y, mx, my);
+    }
+    ctx.lineTo(crest[crest.length - 1].x, crest[crest.length - 1].y);
+    ctx.lineTo(right.x, right.y); ctx.lineTo(left.x, left.y); ctx.closePath();
+  };
   const topY = Math.min(...crest.map((c) => c.y));
   const g = ctx.createLinearGradient(0, topY, 0, left.y);
   g.addColorStop(0, "rgba(186,148,100,0.34)");
   g.addColorStop(0.4, "rgba(160,116,70,0.86)");
   g.addColorStop(0.82, "rgba(138,98,58,0.96)");
   g.addColorStop(1, "rgba(116,82,48,0.98)");
-  ctx.beginPath();
-  crest.forEach((c, i) => (i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)));
-  ctx.lineTo(right.x, right.y); ctx.lineTo(left.x, left.y); ctx.closePath();
+  crestPath();
   ctx.fillStyle = g; ctx.fill();
   // Dark churning base where the outflow scours the ground.
   const bg = ctx.createLinearGradient(0, left.y - 54, 0, left.y + 8);
@@ -666,9 +678,7 @@ function drawFront(ctx, state, project) {
   // mass boils without spilling into sky or fields. A haboob face is
   // turbulent everywhere, not a smooth brown slab under a ragged top.
   ctx.save();
-  ctx.beginPath();
-  crest.forEach((c, i) => (i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)));
-  ctx.lineTo(right.x, right.y); ctx.lineTo(left.x, left.y); ctx.closePath();
+  crestPath();
   ctx.clip();
   const wallH = Math.max(30, left.y - topY);
   for (let i = 0; i < 120; i++) {
@@ -685,18 +695,18 @@ function drawFront(ctx, state, project) {
     const parts = 3 + Math.floor(hash2(i, 31, 141) * 3);
     for (let p = 0; p < parts; p++) {
       const seed = i * 41 + p * 7 + 3;
-      const px = x + (hash2(seed, 1, 201) - 0.5) * r * 1.7;
+      const px = x + (hash2(seed, 1, 201) - 0.5) * r * 2.05;
       const py = y + (hash2(seed, 2, 201) - 0.5) * r * 0.62;
-      const pr = r * (0.34 + hash2(seed, 3, 201) * 0.52);
+      const pr = r * (0.46 + hash2(seed, 3, 201) * 0.6);
       const rg = ctx.createRadialGradient(px, py - pr * 0.4, 2, px, py + pr * 0.14, pr);
       if (dark) {
-        rg.addColorStop(0, `rgba(96,64,34,${a * 0.85})`);
-        rg.addColorStop(0.42, `rgba(88,58,32,${a * 0.95})`);
+        rg.addColorStop(0, `rgba(96,64,34,${a * 1.2})`);
+        rg.addColorStop(0.42, `rgba(88,58,32,${a * 1.3})`);
         rg.addColorStop(0.8, "rgba(88,58,32,0)");
         rg.addColorStop(1, "rgba(92,62,34,0)");
       } else {
-        rg.addColorStop(0, `rgba(242,212,156,${a * 1.05})`);
-        rg.addColorStop(0.4, `rgba(220,178,116,${a * 0.6})`);
+        rg.addColorStop(0, `rgba(230,196,138,${a * 0.7})`);
+        rg.addColorStop(0.4, `rgba(212,170,110,${a * 0.42})`);
         rg.addColorStop(0.8, "rgba(220,178,116,0)");
         rg.addColorStop(1, "rgba(214,172,112,0)");
       }
@@ -717,8 +727,8 @@ function drawFront(ctx, state, project) {
     for (let p = 0; p < 2; p++) {
       const seed = i * 29 + p * 11 + 5;
       ctx.fillStyle = darkKnot
-        ? `rgba(80,52,28,${0.11 + hash2(seed, 43, 143) * 0.14})`
-        : `rgba(244,218,166,${0.07 + hash2(seed, 43, 143) * 0.1})`;
+        ? `rgba(80,52,28,${0.15 + hash2(seed, 43, 143) * 0.17})`
+        : `rgba(236,204,146,${0.04 + hash2(seed, 43, 143) * 0.06})`;
       blobPath(ctx, x + (hash2(seed, 1, 203) - 0.5) * r * 1.1,
         y + (hash2(seed, 2, 203) - 0.5) * r * 0.55,
         r * (0.7 + hash2(seed, 3, 203) * 0.8), r * (0.32 + hash2(seed, 4, 203) * 0.4), seed);
@@ -736,13 +746,23 @@ function drawFront(ctx, state, project) {
     const bow = (hash2(i, 53, 145) - 0.32) * 34;
     const lit = hash2(i, 55, 145) > 0.52;
     ctx.strokeStyle = lit
-      ? `rgba(242,214,160,${0.21 + hash2(i, 57, 145) * 0.22})`
+      ? `rgba(234,202,146,${0.16 + hash2(i, 57, 145) * 0.16})`
       : `rgba(82,52,28,${0.22 + hash2(i, 57, 145) * 0.23})`;
     ctx.lineWidth = 2 + hash2(i, 59, 145) * 4.4;
     ctx.beginPath();
     ctx.moveTo(x - len / 2, y + bow * 0.4);
     ctx.quadraticCurveTo(x, y - bow, x + len / 2, y + bow * 0.25);
     ctx.stroke();
+  }
+  // Scalloped shadow just under the crest line: boiling overhang
+  // shading that breaks the smooth dune-like crest edge.
+  for (let i = 0; i < crest.length; i += 2) {
+    const c = crest[i];
+    const sr = 26 + hash2(i, 3, 207) * 58;
+    ctx.fillStyle = `rgba(84,56,30,${0.15 + hash2(i, 5, 207) * 0.16})`;
+    blobPath(ctx, c.x + (hash2(i, 7, 207) - 0.5) * 40, c.y + sr * 0.42,
+      sr * (1.1 + hash2(i, 9, 207) * 0.8), sr * 0.5, i * 17 + 3);
+    ctx.fill();
   }
   ctx.restore();
   // Boiling dust heads on the crest, wild sizes, lit tops/dark bellies.
@@ -752,6 +772,7 @@ function drawFront(ctx, state, project) {
     const baseCrest = crest[Math.min(crest.length - 1, Math.floor(fx * crest.length))];
     const yy = baseCrest.y + (hash2(i, 8, 63) - 0.5) * 30 + Math.sin(state.time * 2.4 + i * 1.7) * 5;
     const r = 20 + Math.pow(hash2(i, 4, 61), 1.3) * 74;
+    const ha = 0.85 + hash2(i, 11, 63) * 0.5;
     // Crest head as 3 ragged sub-blobs: boiling dust, no smooth oval cap.
     for (let p = 0; p < 3; p++) {
       const seed = i * 37 + p * 13 + 7;
@@ -759,8 +780,8 @@ function drawFront(ctx, state, project) {
       const py = yy + (hash2(seed, 2, 205) - 0.5) * r * 0.6;
       const pr = r * (0.5 + hash2(seed, 3, 205) * 0.55);
       const rg = ctx.createRadialGradient(px, py - pr * 0.36, 2, px, py, pr);
-      rg.addColorStop(0, "rgba(230,198,142,0.62)");
-      rg.addColorStop(0.5, "rgba(172,128,78,0.55)");
+      rg.addColorStop(0, `rgba(224,190,134,${0.56 * ha})`);
+      rg.addColorStop(0.5, `rgba(168,124,76,${0.52 * ha})`);
       rg.addColorStop(0.82, "rgba(150,110,66,0)");
       rg.addColorStop(1, "rgba(150,110,66,0)");
       ctx.fillStyle = rg;
