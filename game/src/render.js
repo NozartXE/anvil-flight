@@ -64,18 +64,35 @@ function drawSky(ctx, state) {
   sun.addColorStop(1, "rgba(250,224,170,0)");
   ctx.fillStyle = sun;
   ctx.fillRect(0, 0, W, HOR + 60);
-  // Far stratus shelves left and right of the cell: lit top over a
-  // darker belly, two soft layers so the distance has thickness.
+  // Far stratus left and right of the cell: ragged clusters of
+  // overlapping flattened lobes at uneven heights/depths — never clean
+  // ellipse shelves that read as pale ribbons pasted on the sky.
   for (let i = 0; i < 9; i++) {
     const x = hash2(i, 3, 21) * W, y = 34 + hash2(i, 5, 21) * 96;
     const rw = 130 + hash2(i, 7, 21) * 260;
     const rh = 9 + hash2(i, 9, 21) * 10;
-    ctx.fillStyle = "rgba(74,96,104,0.34)";
-    ctx.beginPath(); ctx.ellipse(x, y + rh * 0.62, rw * 0.94, rh * 0.78, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "rgba(216,224,218,0.52)";
-    ctx.beginPath(); ctx.ellipse(x, y, rw, rh, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "rgba(248,240,214,0.3)";
-    ctx.beginPath(); ctx.ellipse(x + rw * 0.22, y - rh * 0.42, rw * 0.55, rh * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+    const lobes = 4 + Math.floor(hash2(i, 11, 21) * 3);
+    for (let k = 0; k < lobes; k++) {
+      const seed = i * 47 + k * 13 + 5;
+      const lx = x + ((k / Math.max(1, lobes - 1)) - 0.5) * rw * 1.55
+        + (hash2(seed, 1, 231) - 0.5) * rw * 0.34;
+      const ly = y + (hash2(seed, 2, 231) - 0.5) * rh * 1.5;
+      const lrx = rw * (0.24 + hash2(seed, 3, 231) * 0.34);
+      const lry = rh * (0.55 + hash2(seed, 4, 231) * 0.85);
+      // Dark belly lobe hanging unevenly under this segment only.
+      ctx.fillStyle = `rgba(74,96,104,${0.2 + hash2(seed, 5, 231) * 0.2})`;
+      blobPath(ctx, lx + (hash2(seed, 6, 231) - 0.5) * lrx * 0.5,
+        ly + lry * (0.55 + hash2(seed, 7, 231) * 0.6), lrx * 0.92, lry * 0.72, seed * 3 + 1);
+      ctx.fill();
+      ctx.fillStyle = `rgba(216,224,218,${0.34 + hash2(seed, 8, 231) * 0.26})`;
+      blobPath(ctx, lx, ly, lrx, lry, seed);
+      ctx.fill();
+      if (hash2(seed, 9, 231) > 0.4) {
+        ctx.fillStyle = `rgba(248,240,214,${0.16 + hash2(seed, 10, 231) * 0.2})`;
+        blobPath(ctx, lx + lrx * 0.28, ly - lry * 0.5, lrx * 0.52, lry * 0.42, seed * 5 + 2);
+        ctx.fill();
+      }
+    }
   }
   void state;
 }
@@ -271,14 +288,20 @@ function drawStorm(ctx, state, project) {
   const tiers = 10;
   for (let tier = 0; tier < tiers; tier++) {
     const t = tier / (tiers - 1); // 0 at base, 1 at top
-    const y = baseY - t * towerH * 0.88;
+    const y = baseY - t * towerH * 0.88 + (hash2(tier, 71, 39) - 0.5) * towerH * 0.05;
     const halfW = towerW * (0.66 - Math.sin(t * Math.PI) * 0.2 + t * 0.06);
+    // Asymmetric tier: centre wanders and each flank reaches a
+    // different distance, so no tier is a centred cartoon shelf and
+    // the silhouette never stacks in even steps (hail shot).
+    const tierShift = (hash2(tier, 73, 39) - 0.5) * towerW * 0.3;
+    const asymL = 0.72 + hash2(tier, 75, 39) * 0.62;
+    const asymR = 0.72 + hash2(tier, 77, 39) * 0.62;
     const tone = t < 0.3 ? TONES.base : t < 0.74 ? TONES.mid : TONES.top;
     const count = 4 + Math.floor(hash2(tier, 1, 39) * 3); // 4-6, varies
     for (let i = 0; i < count; i++) {
       const fx = count === 1 ? 0 : (i / (count - 1) - 0.5) * 2;
       const jitter = (hash2(tier, i, 37) - 0.5) * towerW * 0.52;
-      const x = cx + fx * halfW + jitter + t * towerW * 0.16;
+      const x = cx + tierShift + fx * halfW * (fx < 0 ? asymL : asymR) + jitter + t * towerW * 0.16;
       const wild = 0.52 + Math.pow(hash2(i, tier, 43), 1.4) * 1.15; // 0.52-1.67
       const rx = towerW * 0.205 * (1 - Math.abs(fx) * 0.22) * wild;
       const ry = towerH * 0.175 * (0.62 + hash2(i, tier, 47) * 0.95);
@@ -303,16 +326,34 @@ function drawStorm(ctx, state, project) {
           tone, seed * 5 + s * 31 + 3,
           { rim: 0.92, lump: 0.5, under: 0.76, texture: true, belly: t < 0.3 ? 0.34 : 0.56, striations: 3, striateAlpha: 0.21 });
       }
+      // Uneven flank overhang on some heads: a lobe jutting sideways
+      // and sagging below its parent, breaking the tier's even edge.
+      if (hash2(i, tier, 233) > 0.44) {
+        const oside = hash2(i, tier, 235) > 0.5 ? 1 : -1;
+        puff(ctx,
+          x + oside * rx * (0.85 + hash2(i, tier, 237) * 0.55),
+          hy + ry * (0.18 + hash2(i, tier, 239) * 0.62),
+          rx * (0.38 + hash2(i, tier, 241) * 0.42),
+          ry * (0.42 + hash2(i, tier, 243) * 0.5),
+          tone, seed * 11 + 7,
+          { rim: 0.9, lump: 0.56, under: 0.92, texture: true, belly: t < 0.3 ? 0.34 : 0.56, striations: 2, striateAlpha: 0.18, lean: oside * (0.1 + hash2(i, tier, 245) * 0.24) });
+      }
     }
-    // One small satellite lump breaking the tier edge.
-    const side = hash2(tier, 9, 49) > 0.5 ? 1 : -1;
-    puff(ctx, cx + side * halfW * (1.02 + hash2(tier, 11, 49) * 0.3) + t * towerW * 0.16,
-      y - towerH * 0.03, towerW * (0.09 + hash2(tier, 13, 49) * 0.07), towerH * 0.1, tone, 700 + tier * 19,
-      { rim: 0.92, lump: 0.5, under: 0.76, texture: true, belly: t < 0.3 ? 0.34 : 0.56, striations: 3, striateAlpha: 0.22 });
+    // Satellite lumps breaking both tier edges at uneven heights and
+    // drops — one side may jut far while the other stays tucked.
+    for (const side of [-1, 1]) {
+      if (hash2(tier, side + 9, 49) < 0.22) continue;
+      const reach = side < 0 ? asymL : asymR;
+      puff(ctx, cx + tierShift + side * halfW * reach * (0.98 + hash2(tier, side + 11, 49) * 0.42) + t * towerW * 0.16,
+        y + (hash2(tier, side + 15, 49) - 0.62) * towerH * 0.13,
+        towerW * (0.07 + hash2(tier, side + 13, 49) * 0.1),
+        towerH * (0.07 + hash2(tier, side + 17, 49) * 0.08), tone, 700 + tier * 19 + (side > 0 ? 3 : 0),
+        { rim: 0.92, lump: 0.54, under: 0.88, texture: true, belly: t < 0.3 ? 0.34 : 0.56, striations: 3, striateAlpha: 0.22, lean: side * 0.14 });
+    }
     // Ragged toothed shadow under the tier — broken segments with
     // hanging teeth at uneven depths, NEVER one clean ellipse arc
     // (that arc is what turned each tier into a saucer rim).
-    const shelfCx = cx + t * towerW * 0.16;
+    const shelfCx = cx + tierShift + t * towerW * 0.16;
     ctx.lineCap = "round";
     for (let seg = 0; seg < 16; seg++) {
       if (hash2(tier, seg, 181) < 0.18) continue; // gaps in the shadow
@@ -493,6 +534,59 @@ function drawGround(ctx, state, terrain, project) {
     ctx.beginPath();
     ctx.moveTo(hx, hy);
     ctx.quadraticCurveTo(hx + hlen * 0.5, hy + (hash2(i, 29, 229) - 0.5) * 5, hx + hlen, hy + (hash2(i, 31, 229) - 0.5) * 7);
+    ctx.stroke();
+  }
+  // Irregular field patches over the far bands: jittered trapezoids
+  // and flattened blobs at wild widths/depths with varied tone, some
+  // split diagonally — they break every horizontal band edge so the
+  // horizon is a patchwork, not striped ribbon.
+  const patchTones = ["#9aa85c", "#b8a862", "#7f9c52", "#a9a45e", "#8ba35a", "#c0b06c", "#74924e"];
+  for (let i = 0; i < 96; i++) {
+    const py = HOR + 3 + Math.pow(hash2(i, 2, 247), 1.5) * 122;
+    const px = hash2(i, 4, 247) * W;
+    const pw = 46 + Math.pow(hash2(i, 6, 247), 1.4) * (150 + (py - HOR) * 1.6);
+    const ph = 4 + hash2(i, 8, 247) * (7 + (py - HOR) * 0.22);
+    const skew = (hash2(i, 10, 247) - 0.5) * pw * 0.55;
+    ctx.globalAlpha = 0.22 + hash2(i, 12, 247) * 0.3;
+    ctx.fillStyle = patchTones[Math.floor(hash2(i, 14, 247) * patchTones.length)];
+    ctx.beginPath();
+    ctx.moveTo(px - pw / 2 + (hash2(i, 16, 247) - 0.5) * 14, py + (hash2(i, 18, 247) - 0.5) * ph);
+    ctx.lineTo(px + pw / 2 + (hash2(i, 20, 247) - 0.5) * 14, py + (hash2(i, 22, 247) - 0.5) * ph);
+    ctx.lineTo(px + pw / 2 + skew, py + ph);
+    ctx.lineTo(px - pw / 2 + skew * 0.6, py + ph * (0.7 + hash2(i, 24, 247) * 0.6));
+    ctx.closePath(); ctx.fill();
+    // Diagonal split: half the patch in a second tone, cut corner to
+    // corner the way real field boundaries ignore the band grid.
+    if (hash2(i, 26, 247) > 0.52) {
+      ctx.globalAlpha = 0.18 + hash2(i, 28, 247) * 0.26;
+      ctx.fillStyle = patchTones[Math.floor(hash2(i, 30, 247) * patchTones.length)];
+      ctx.beginPath();
+      ctx.moveTo(px - pw / 2, py);
+      ctx.lineTo(px + pw / 2, py + ph * 0.3);
+      ctx.lineTo(px - pw / 2 + skew * 0.6, py + ph);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  // Diagonal ditches and dirt tracks slashing across the bands at
+  // perspective angles: water glints, pale tracks, dark drains.
+  ctx.lineCap = "round";
+  for (let i = 0; i < 30; i++) {
+    const dx0 = hash2(i, 2, 251) * W;
+    const dy0 = HOR + 4 + Math.pow(hash2(i, 4, 251), 1.4) * 96;
+    const dlen = 34 + hash2(i, 6, 251) * (70 + (dy0 - HOR) * 1.2);
+    const dslant = (hash2(i, 8, 251) - 0.5) * dlen * 1.15;
+    const kind = hash2(i, 10, 251);
+    ctx.strokeStyle = kind > 0.72
+      ? `rgba(150,186,172,${0.3 + hash2(i, 12, 251) * 0.3})`
+      : kind > 0.38
+        ? `rgba(214,198,156,${0.3 + hash2(i, 12, 251) * 0.32})`
+        : `rgba(52,74,42,${0.24 + hash2(i, 12, 251) * 0.26})`;
+    ctx.lineWidth = 1 + (dy0 - HOR) * 0.03 + hash2(i, 14, 251) * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(dx0, dy0);
+    ctx.quadraticCurveTo(dx0 + dslant * 0.5, dy0 + dlen * 0.16,
+      dx0 + dslant, dy0 + dlen * (0.24 + hash2(i, 16, 251) * 0.2));
     ctx.stroke();
   }
   // Roads and the river running through to the horizon (perspective lines).
@@ -723,6 +817,42 @@ function drawFront(ctx, state, project) {
     ctx.lineTo(right.x, right.y); ctx.lineTo(left.x, left.y); ctx.closePath();
   };
   const topY = Math.min(...crest.map((c) => c.y));
+  // Far parallax dust layer behind the main wall: a paler, cooler
+  // crest line riding unevenly above the near crest, so the haboob
+  // has atmospheric depth planes instead of one flat cut-out face.
+  // Only its upper band survives the main wall fill below.
+  const farCrest = crest.map((c, i) => ({
+    x: c.x + (hash2(i, 3, 253) - 0.5) * 26,
+    y: c.y - 16 - hash2(i, 5, 253) * 34 - Math.sin(i * 0.7) * 7,
+  }));
+  const farG = ctx.createLinearGradient(0, topY - 56, 0, left.y);
+  farG.addColorStop(0, "rgba(206,178,138,0.32)");
+  farG.addColorStop(0.5, "rgba(188,152,108,0.42)");
+  farG.addColorStop(1, "rgba(168,130,88,0.5)");
+  ctx.beginPath();
+  ctx.moveTo(farCrest[0].x, farCrest[0].y);
+  for (let i = 1; i < farCrest.length - 1; i++) {
+    const mx = (farCrest[i].x + farCrest[i + 1].x) / 2;
+    const my = (farCrest[i].y + farCrest[i + 1].y) / 2;
+    ctx.quadraticCurveTo(farCrest[i].x, farCrest[i].y, mx, my);
+  }
+  ctx.lineTo(farCrest[farCrest.length - 1].x, farCrest[farCrest.length - 1].y);
+  ctx.lineTo(right.x, right.y); ctx.lineTo(left.x, left.y); ctx.closePath();
+  ctx.fillStyle = farG; ctx.fill();
+  // Soft churn smudges on the exposed far band only.
+  for (let i = 0; i < 30; i++) {
+    const fx = hash2(i, 7, 253);
+    const bx = left.x + (right.x - left.x) * fx;
+    const by = topY - 34 + hash2(i, 9, 253) * 44;
+    const br = 26 + hash2(i, 11, 253) * 70;
+    const bg2 = ctx.createRadialGradient(bx, by, 2, bx, by, br);
+    bg2.addColorStop(0, hash2(i, 13, 253) > 0.5
+      ? "rgba(226,198,152,0.2)" : "rgba(150,114,74,0.2)");
+    bg2.addColorStop(1, "rgba(190,156,110,0)");
+    ctx.fillStyle = bg2;
+    blobPath(ctx, bx, by, br * 1.5, br * 0.42, i * 31 + 7);
+    ctx.fill();
+  }
   const g = ctx.createLinearGradient(0, topY, 0, left.y);
   g.addColorStop(0, "rgba(186,148,100,0.34)");
   g.addColorStop(0.4, "rgba(160,116,70,0.86)");
@@ -745,6 +875,39 @@ function drawFront(ctx, state, project) {
   crestPath();
   ctx.clip();
   const wallH = Math.max(30, left.y - topY);
+  // Large-scale value variation across the whole face: a few huge,
+  // very soft warm-lit and cool-shadow masses (sun side brighter,
+  // storm side heavier) so the wall is modelled at the biggest scale
+  // first — churn detail then sits inside real light, not on a slab.
+  // Alphas stay low and balanced: volume without darkening overall.
+  for (let i = 0; i < 9; i++) {
+    const fx = hash2(i, 2, 257);
+    const fy = hash2(i, 4, 257);
+    const mx = left.x + (right.x - left.x) * fx;
+    const my = topY + fy * wallH;
+    const mr = 190 + Math.pow(hash2(i, 6, 257), 1.3) * 330;
+    const litMass = fx + (1 - fy) * 0.35 > 0.62; // upper/right catches sun
+    const mg = ctx.createRadialGradient(mx, my, 4, mx, my, mr);
+    if (litMass) {
+      mg.addColorStop(0, `rgba(238,206,152,${0.13 + hash2(i, 8, 257) * 0.1})`);
+      mg.addColorStop(0.6, "rgba(226,190,136,0.05)");
+      mg.addColorStop(1, "rgba(226,190,136,0)");
+    } else {
+      mg.addColorStop(0, `rgba(92,62,36,${0.12 + hash2(i, 8, 257) * 0.1})`);
+      mg.addColorStop(0.6, "rgba(96,66,38,0.05)");
+      mg.addColorStop(1, "rgba(96,66,38,0)");
+    }
+    ctx.fillStyle = mg;
+    blobPath(ctx, mx, my, mr * (1.15 + hash2(i, 10, 257) * 0.5), mr * 0.52, i * 53 + 11);
+    ctx.fill();
+  }
+  // Sun-side warm wash hugging the right flank of the face.
+  const sunWash = ctx.createLinearGradient(left.x, 0, right.x, 0);
+  sunWash.addColorStop(0, "rgba(84,58,34,0.14)");
+  sunWash.addColorStop(0.45, "rgba(120,88,52,0)");
+  sunWash.addColorStop(1, "rgba(242,212,158,0.16)");
+  ctx.fillStyle = sunWash;
+  ctx.fillRect(Math.min(left.x, right.x), topY - 10, Math.abs(right.x - left.x), wallH + 20);
   for (let i = 0; i < 120; i++) {
     const fx = hash2(i, 21, 141);
     const fy = Math.pow(hash2(i, 23, 141), 0.82);
@@ -947,6 +1110,39 @@ function drawFront(ctx, state, project) {
       ? `rgba(92,62,34,${0.16 + hash2(i, 39, 63) * 0.15})`
       : `rgba(206,168,112,${0.13 + hash2(i, 39, 63) * 0.12})`;
     blobPath(ctx, x, yy, r * (1.15 + hash2(i, 41, 63) * 0.7), r * 0.52, i * 53 + 4);
+    ctx.fill();
+  }
+  // Broken scallop rim-light along the crest itself: short lit arcs
+  // following crest segments (gaps where heads shadow the lip), warm
+  // and near wall tone — the edge catches sun against the far layer
+  // without a bright outline or darkening the face.
+  ctx.lineCap = "round";
+  for (let i = 0; i < crest.length - 1; i++) {
+    if (hash2(i, 3, 259) < 0.34) continue; // shadowed gaps in the rim
+    const a = crest[i], b = crest[i + 1];
+    const lift = 2.5 + hash2(i, 5, 259) * 5;
+    ctx.strokeStyle = `rgba(244,216,166,${0.22 + hash2(i, 7, 259) * 0.26})`;
+    ctx.lineWidth = 1.6 + hash2(i, 9, 259) * 2.6;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y - lift * 0.4);
+    ctx.quadraticCurveTo((a.x + b.x) / 2, Math.min(a.y, b.y) - lift, b.x, b.y - lift * 0.4);
+    ctx.stroke();
+  }
+  // Near foreground dust veil at the frame edges: a few huge soft
+  // translucent lobes low over the wall base left/right (never the
+  // strip centre), the closest depth plane of the outflow.
+  for (let i = 0; i < 8; i++) {
+    const edge = i % 2 === 0 ? hash2(i, 2, 261) * 0.24 : 0.76 + hash2(i, 2, 261) * 0.24;
+    const vx = left.x + (right.x - left.x) * edge;
+    const vy = left.y - hash2(i, 4, 261) * wallH * 0.34;
+    const vr = 90 + Math.pow(hash2(i, 6, 261), 1.3) * 190;
+    const vg = ctx.createRadialGradient(vx, vy, 4, vx, vy, vr);
+    vg.addColorStop(0, hash2(i, 8, 261) > 0.45
+      ? "rgba(222,186,132,0.16)" : "rgba(104,72,42,0.15)");
+    vg.addColorStop(0.65, "rgba(190,152,102,0.05)");
+    vg.addColorStop(1, "rgba(190,152,102,0)");
+    ctx.fillStyle = vg;
+    blobPath(ctx, vx, vy, vr * 1.45, vr * 0.5, i * 67 + 13);
     ctx.fill();
   }
   // Horizontal dust streaks tearing south under the crest.
