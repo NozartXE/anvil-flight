@@ -48,7 +48,7 @@ export function buildTerrain(seed) {
   for (let i = 0; i < 420; i++) {
     const x = (rnd() - 0.5) * 8600, y = rnd() * 8200 - 3000;
     if (Math.abs(x - WORLD.strip.x) < 160 && Math.abs(y) < 480) continue;
-    trees.push({ x, y, s: 13 + rnd() * 17, tone: rnd() });
+    trees.push({ x, y, s: 8 + Math.pow(rnd(), 1.6) * 30, tone: rnd() });
   }
   // Roads: one east-west past the town, one north to the cell's shadow.
   const roads = [

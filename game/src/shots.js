@@ -14,7 +14,7 @@ export function stageShot(name) {
     s.probesHit = 1; s.probesLeft = 3; s.bestAccuracy = 84;
     s.gust = 0.58; s.lift = 0.72; s.inHail = 0.1;
     s.probes = [{
-      x: 1150, y: 2980, alt: 1320, vx: 14, vy: -6, fall: 16,
+      x: 1020, y: 2720, alt: 1360, vx: 14, vy: -6, fall: 16,
       scored: false, hit: false, accuracy: 0, age: 4.2,
     }];
     s.message = "Probe away — drifting with the outflow, 3 left in the pod";
@@ -36,11 +36,11 @@ export function stageShot(name) {
   if (name === "front") {
     const s = newSortie(3);
     Object.assign(s.plane, {
-      x: 10, y: -1020, alt: 175, hdg: 0.04, spd: 41, throttle: 0.34,
-      bank: 0.14, pitch: -0.18, vspeed: -5, fuel: 38, hull: 88, shake: 0.3,
+      x: 8, y: -730, alt: 118, hdg: 0.03, spd: 38, throttle: 0.3,
+      bank: 0.12, pitch: -0.2, vspeed: -5, fuel: 38, hull: 88, shake: 0.34,
     });
     s.time = 36; // FRONT 0:49 on the clock strip
-    s.frontY = 760;
+    s.frontY = 540; // wall already over the far end, shadow on the strip
     s.gust = 0.44;
     s.message = "Strip ahead — dust wall behind it, land now";
     s.messageTime = 4;

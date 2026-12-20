@@ -57,25 +57,68 @@ function drawSky(ctx, state) {
   void state;
 }
 
-// One puff with a lit sun-side and a shaded belly: the unit the whole
-// tower is stacked from, so the cloud reads built, not cotton-wool.
-function puff(ctx, x, y, rx, ry, tone) {
-  const g = ctx.createRadialGradient(x + rx * 0.42, y - ry * 0.5, rx * 0.1, x, y, rx * 1.05);
+// One irregular cauliflower head: seeded lumpy outline (never a clean
+// ellipse), a hard dark belly under a lit crown, and striation arcs
+// dragged across the flank. Stacked wild, the tower reads as weather.
+function puffPath(ctx, x, y, rx, ry, seed) {
+  const n = 11;
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const lump = 0.78 + hash2(seed, i % n, 131) * 0.44;
+    const px = x + Math.cos(a) * rx * lump;
+    // Flatten the underside: storm tiers sit on a shelf, they don't ball.
+    const py = y + Math.sin(a) * ry * lump * (Math.sin(a) > 0 ? 0.62 : 1.12);
+    if (i === 0) ctx.moveTo(px, py);
+    else {
+      const pa = ((i - 0.5) / n) * Math.PI * 2;
+      const qx = x + Math.cos(pa) * rx * 1.04, qy = y + Math.sin(pa) * ry * (Math.sin(pa) > 0 ? 0.7 : 1.18);
+      ctx.quadraticCurveTo(qx, qy, px, py);
+    }
+  }
+  ctx.closePath();
+}
+
+function puff(ctx, x, y, rx, ry, tone, seed = 1) {
+  const g = ctx.createRadialGradient(x + rx * 0.45, y - ry * 0.85, rx * 0.08, x - rx * 0.2, y + ry * 0.3, rx * 1.25);
   g.addColorStop(0, tone.lit);
-  g.addColorStop(0.55, tone.mid);
-  g.addColorStop(1, tone.dark);
+  g.addColorStop(0.42, tone.mid);
+  g.addColorStop(0.78, tone.dark);
+  g.addColorStop(1, tone.belly);
+  puffPath(ctx, x, y, rx, ry, seed);
   ctx.fillStyle = g;
-  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fill();
+  ctx.save();
+  puffPath(ctx, x, y, rx, ry, seed);
+  ctx.clip();
+  // Hard-edged dark belly: the tier's shadowed underside.
+  const bg = ctx.createLinearGradient(0, y - ry * 0.1, 0, y + ry * 0.85);
+  bg.addColorStop(0, "rgba(24,32,40,0)");
+  bg.addColorStop(0.55, "rgba(24,32,40,0.34)");
+  bg.addColorStop(1, "rgba(16,22,30,0.5)");
+  ctx.fillStyle = bg;
+  ctx.fillRect(x - rx * 1.3, y - ry * 0.1, rx * 2.6, ry);
+  // Striations: wind-sheared lines dragged across the flank.
+  ctx.strokeStyle = "rgba(30,40,50,0.30)";
+  ctx.lineWidth = Math.max(1, ry * 0.07);
+  for (let sLine = 0; sLine < 3; sLine++) {
+    const yy = y - ry * 0.28 + sLine * ry * 0.34 + (hash2(seed, sLine, 137) - 0.5) * ry * 0.16;
+    ctx.beginPath();
+    ctx.moveTo(x - rx * (0.95 - sLine * 0.14), yy + ry * 0.14);
+    ctx.quadraticCurveTo(x + rx * 0.1, yy - ry * 0.2, x + rx * (0.9 - sLine * 0.1), yy - ry * 0.05);
+    ctx.stroke();
+  }
+  ctx.restore();
   // Hard sun rim on the upper right arc.
   ctx.strokeStyle = tone.rim;
   ctx.lineWidth = Math.max(1.4, ry * 0.1);
-  ctx.beginPath(); ctx.ellipse(x, y, rx * 0.97, ry * 0.95, 0, -1.15, 0.25); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(x, y - ry * 0.08, rx * 0.96, ry * 1.02, 0, -1.25, 0.15); ctx.stroke();
 }
 
 const TONES = {
-  base: { lit: "#5d6a74", mid: "#3e4a54", dark: "#28323b", rim: "rgba(240,220,180,0.35)" },
-  mid: { lit: "#d3dbda", mid: "#7e8d96", dark: "#4c5a64", rim: "rgba(255,236,196,0.75)" },
-  top: { lit: "#f4efe2", mid: "#ccd4d2", dark: "#8d9aa0", rim: "rgba(255,240,205,0.95)" },
+  base: { lit: "#64737f", mid: "#43525e", dark: "#2b3842", belly: "#1a242e", rim: "rgba(240,220,180,0.3)" },
+  mid: { lit: "#d8e0dc", mid: "#8496a0", dark: "#4c5d6a", belly: "#303f4c", rim: "rgba(255,236,196,0.7)" },
+  top: { lit: "#f6f0e0", mid: "#bfcbc9", dark: "#7c8b93", belly: "#4c5c66", rim: "rgba(255,240,205,0.95)" },
 };
 
 function drawStorm(ctx, state, project) {
@@ -86,46 +129,66 @@ function drawStorm(ctx, state, project) {
   const towerH = clamp(1850 * u, 90, 262);
   const baseY = groundY - 120 * u; // cloud base shelf above the fields
   const topY = baseY - towerH;
-  const towerW = clamp(700 * u, 56, 470);
+  // Narrower, taller-feeling column: the anvil overhangs a tight tower,
+  // so the silhouette threatens instead of spreading like cotton.
+  const towerW = clamp(560 * u, 46, 380);
 
-  // Anvil: the flat spreading cap, widest at the very top, sheared right.
-  for (let i = 0; i < 11; i++) {
-    const t = i / 10;
-    const x = cx - towerW * 0.95 + t * towerW * 2.35;
-    const y = topY + Math.abs(t - 0.42) * towerH * 0.1 + hash2(i, 2, 31) * 8;
-    puff(ctx, x, y, towerW * (0.3 - Math.abs(t - 0.45) * 0.13), towerH * 0.085, TONES.top);
+  // Anvil: flat-topped spreading cap, sheared hard right, ragged edge,
+  // dark underside line where the cap meets the tower.
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8;
+    const x = cx - towerW * 1.05 + t * towerW * 2.9 + (hash2(i, 2, 31) - 0.5) * towerW * 0.22;
+    const y = topY + Math.abs(t - 0.4) * towerH * 0.09 + (hash2(i, 4, 31) - 0.5) * towerH * 0.05;
+    const rx = towerW * (0.34 - Math.abs(t - 0.42) * 0.16) * (0.7 + hash2(i, 6, 31) * 0.75);
+    puff(ctx, x, y, rx * 0.88, towerH * (0.1 + hash2(i, 8, 31) * 0.055), TONES.top, 300 + i * 17);
   }
-  // Mammatus pouches hanging under the anvil's right wing.
+  ctx.strokeStyle = "rgba(30,40,50,0.5)";
+  ctx.lineWidth = Math.max(1.6, towerH * 0.016);
+  ctx.beginPath();
+  ctx.moveTo(cx - towerW * 1.15, topY + towerH * 0.075);
+  ctx.quadraticCurveTo(cx + towerW * 0.4, topY + towerH * 0.13, cx + towerW * 1.95, topY + towerH * 0.1);
+  ctx.stroke();
+  // Mammatus pouches hanging unevenly under the anvil's right wing.
   for (let i = 0; i < 8; i++) {
-    const x = cx + towerW * (0.25 + i * 0.17);
-    puff(ctx, x, topY + towerH * 0.13, towerW * 0.13, towerH * 0.055, TONES.mid);
+    const x = cx + towerW * (0.3 + i * 0.21) + (hash2(i, 3, 33) - 0.5) * towerW * 0.14;
+    const drop = towerH * (0.11 + hash2(i, 5, 33) * 0.07);
+    puff(ctx, x, topY + drop, towerW * (0.1 + hash2(i, 7, 33) * 0.09), towerH * 0.05, TONES.mid, 400 + i * 13);
   }
-  // Tower body: stacked tiers, narrow waist, cauliflower shoulders.
-  const tiers = 9;
+  // Tower body: tiers of wild-sized heads — a few big shoulders, small
+  // satellite lumps in the gaps, nothing on a grid.
+  const tiers = 10;
   for (let tier = 0; tier < tiers; tier++) {
     const t = tier / (tiers - 1); // 0 at base, 1 at top
     const y = baseY - t * towerH * 0.88;
-    const halfW = towerW * (0.62 - Math.sin(t * Math.PI) * 0.14 + t * 0.1);
-    const tone = t < 0.22 ? TONES.base : t < 0.72 ? TONES.mid : TONES.top;
-    const count = 5;
+    const halfW = towerW * (0.66 - Math.sin(t * Math.PI) * 0.2 + t * 0.06);
+    const tone = t < 0.3 ? TONES.base : t < 0.74 ? TONES.mid : TONES.top;
+    const count = 4 + Math.floor(hash2(tier, 1, 39) * 3); // 4-6, varies
     for (let i = 0; i < count; i++) {
-      const fx = (i / (count - 1) - 0.5) * 2;
-      const jitter = (hash2(tier, i, 37) - 0.5) * towerW * 0.3;
-      const x = cx + fx * halfW + jitter + t * towerW * 0.12;
-      const rx = towerW * (0.24 - Math.abs(fx) * 0.05) * (1 - t * 0.1) * (0.82 + hash2(i, tier, 43) * 0.4);
-      puff(ctx, x, y + (hash2(i, tier, 41) - 0.5) * towerH * 0.07, rx, towerH * 0.115, tone);
+      const fx = count === 1 ? 0 : (i / (count - 1) - 0.5) * 2;
+      const jitter = (hash2(tier, i, 37) - 0.5) * towerW * 0.52;
+      const x = cx + fx * halfW + jitter + t * towerW * 0.16;
+      const wild = 0.52 + Math.pow(hash2(i, tier, 43), 1.4) * 1.15; // 0.52-1.67
+      const rx = towerW * 0.27 * (1 - Math.abs(fx) * 0.22) * wild;
+      const ry = towerH * 0.115 * (0.65 + hash2(i, tier, 47) * 0.8);
+      puff(ctx, x, y + (hash2(i, tier, 41) - 0.5) * towerH * 0.13, rx, ry, tone, tier * 61 + i * 7 + 11);
     }
-    // Striation shadow line under each tier: the layered look.
-    ctx.strokeStyle = "rgba(38,48,56,0.28)";
-    ctx.lineWidth = Math.max(1, towerH * 0.012);
+    // One small satellite lump breaking the tier edge.
+    const side = hash2(tier, 9, 49) > 0.5 ? 1 : -1;
+    puff(ctx, cx + side * halfW * (1.02 + hash2(tier, 11, 49) * 0.3) + t * towerW * 0.16,
+      y - towerH * 0.03, towerW * (0.1 + hash2(tier, 13, 49) * 0.08), towerH * 0.07, tone, 700 + tier * 19);
+    // Hard shadow shelf under each tier: layered, not stacked balls.
+    ctx.strokeStyle = "rgba(22,30,38,0.45)";
+    ctx.lineWidth = Math.max(1.4, towerH * 0.02);
     ctx.beginPath();
-    ctx.ellipse(cx + t * towerW * 0.12, y + towerH * 0.045, halfW * 0.92, towerH * 0.05, 0, 0.15, Math.PI - 0.15);
+    ctx.ellipse(cx + t * towerW * 0.16, y + towerH * 0.055, halfW * 0.98, towerH * 0.045, 0, 0.12, Math.PI - 0.12);
     ctx.stroke();
   }
-  // Dark shelf-cloud base, the storm's brow over the rain shaft.
-  for (let i = 0; i < 7; i++) {
-    const fx = i / 6 - 0.5;
-    puff(ctx, cx + fx * towerW * 1.7, baseY + towerH * 0.02, towerW * 0.3, towerH * 0.07, TONES.base);
+  // Dark ragged shelf-cloud base, the storm's brow over the rain shaft.
+  for (let i = 0; i < 8; i++) {
+    const fx = i / 7 - 0.5;
+    const rx = towerW * (0.22 + hash2(i, 2, 51) * 0.24);
+    puff(ctx, cx + fx * towerW * 1.9 + (hash2(i, 4, 51) - 0.5) * towerW * 0.2,
+      baseY + towerH * (0.01 + hash2(i, 6, 51) * 0.045), rx, towerH * 0.065, TONES.base, 900 + i * 23);
   }
   // Lightning: branched bolt from base to fields, brief and bright.
   const bolt = lightningAt(state.time);
@@ -189,6 +252,39 @@ function drawGround(ctx, state, terrain, project) {
     }
   }
   ctx.globalAlpha = 1;
+  // Grain, tree clusters and converging roads/river inside the far bands
+  // so the horizon reads as worked farmland, not striped slabs.
+  for (let i = 0; i < 260; i++) {
+    const gx = hash2(i, 2, 101) * W;
+    const gy = HOR + Math.pow(hash2(i, 4, 101), 1.6) * 128;
+    const gs = 1 + hash2(i, 6, 101) * (2 + (gy - HOR) * 0.05);
+    ctx.fillStyle = hash2(i, 8, 101) > 0.72 ? "rgba(52,74,40,0.55)" : "rgba(240,232,196,0.28)";
+    ctx.beginPath(); ctx.ellipse(gx, gy, gs * 1.7, gs * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  for (let i = 0; i < 46; i++) { // distant shelter-belt clusters
+    const gx = hash2(i, 12, 103) * W;
+    const gy = HOR + 6 + Math.pow(hash2(i, 14, 103), 1.5) * 104;
+    const gs = 2 + (gy - HOR) * 0.09 * (0.6 + hash2(i, 16, 103));
+    ctx.fillStyle = `rgba(46,68,38,${0.4 + hash2(i, 18, 103) * 0.4})`;
+    for (let k = 0; k < 4; k++) {
+      ctx.beginPath();
+      ctx.arc(gx + (hash2(i, k, 105) - 0.5) * gs * 4.4, gy - gs * hash2(i, k, 107) * 0.7,
+        gs * (0.55 + hash2(i, k, 109) * 0.7), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Roads and the river running through to the horizon (perspective lines).
+  for (const [vx, bx, col, lw] of [
+    [0.3, 0.06, "rgba(206,192,154,0.75)", 5], [0.62, 0.78, "rgba(206,192,154,0.65)", 4],
+    [0.16, -0.08, "rgba(140,178,162,0.8)", 7], [0.84, 1.04, "rgba(206,192,154,0.5)", 3],
+  ]) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(W * vx, HOR + 2);
+    ctx.quadraticCurveTo(W * (vx + bx) / 2, HOR + 62, W * bx, HOR + 132);
+    ctx.stroke();
+  }
   const haze = ctx.createLinearGradient(0, HOR, 0, HOR + 70);
   haze.addColorStop(0, "rgba(205,212,190,0.5)"); haze.addColorStop(1, "rgba(205,212,190,0)");
   ctx.fillStyle = haze; ctx.fillRect(0, HOR, W, 70);
@@ -257,10 +353,24 @@ function drawStrip(ctx, state, project) {
     project(s.x + s.width, s.y + s.length / 2), project(s.x - s.width, s.y + s.length / 2),
   ];
   if (corners.some((c) => !c)) return;
-  poly(ctx, corners, "#c2a878");
-  ctx.strokeStyle = "rgba(84,64,40,0.7)"; ctx.lineWidth = 2;
+  // Dark mown apron first: the pale strip must punch out of the fields.
+  const apron = [
+    project(s.x - s.width - 34, s.y - s.length / 2 - 30), project(s.x + s.width + 34, s.y - s.length / 2 - 30),
+    project(s.x + s.width + 34, s.y + s.length / 2 + 30), project(s.x - s.width - 34, s.y + s.length / 2 + 30),
+  ];
+  if (!apron.some((c) => !c)) poly(ctx, apron, "rgba(58,76,40,0.85)");
+  poly(ctx, corners, "#dcbf8c");
+  ctx.strokeStyle = "rgba(66,48,26,0.95)"; ctx.lineWidth = 2.6;
   ctx.beginPath(); corners.forEach((c,i)=>i?ctx.lineTo(c.x,c.y):ctx.moveTo(c.x,c.y)); ctx.closePath(); ctx.stroke();
-  poly(ctx, corners, "rgba(90,70,44,0.18)");
+  poly(ctx, corners, "rgba(90,70,44,0.12)");
+  // White centreline dashes the whole length: a runway at a glance.
+  ctx.fillStyle = "rgba(250,246,232,0.95)";
+  for (let i = 0; i < 7; i++) {
+    const yy = s.y - s.length / 2 + 70 + i * 76;
+    const a = project(s.x - 3.4, yy), b = project(s.x + 3.4, yy + 38);
+    if (a && b) ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y),
+      Math.max(1.6, Math.abs(b.x - a.x)), Math.max(1.6, Math.abs(b.y - a.y)));
+  }
   // Wheel ruts and threshold bars.
   ctx.strokeStyle = "rgba(84,64,40,0.55)";
   for (const off of [-0.4, 0.4]) {
@@ -278,7 +388,11 @@ function drawStrip(ctx, state, project) {
   for (let i = 0; i <= 6; i++) {
     for (const side of [-1, 1]) {
       const m = project(s.x + side * (s.width + 9), s.y - s.length / 2 + i * s.length / 6);
-      if (m) { ctx.fillStyle = "#e8e2d2"; ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(1.2, 3.4 * m.scale), 0, Math.PI * 2); ctx.fill(); }
+      if (m) {
+        ctx.fillStyle = i % 2 ? "#f4eedd" : "#e07830";
+        ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(1.8, 5 * m.scale), 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(60,44,24,0.8)"; ctx.lineWidth = 1; ctx.stroke();
+      }
     }
   }
   const sockBase = project(s.x + 92, s.y - 190, 0);
@@ -309,13 +423,24 @@ function drawTownAndTrees(ctx, state, terrain, project) {
   for (const item of items) {
     const { s } = item;
     if (item.kind === "tree") {
+      // Cluster of 3 uneven crowns, tone/alpha varied per tree — a
+      // shelter belt clump, not identical green billiard balls.
       const r = Math.max(1.4, item.tree.s * s.scale);
+      const seed = Math.round(item.tree.x * 0.37 + item.tree.y * 0.73);
       ctx.fillStyle = "rgba(40,58,34,0.35)";
-      ctx.beginPath(); ctx.ellipse(s.x + r * 0.5, s.y, r * 0.9, r * 0.28, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = item.tree.tone > 0.5 ? "#4c6e3c" : "#3e6034";
-      ctx.beginPath(); ctx.arc(s.x, s.y - r * 0.8, r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(150,180,110,0.8)";
-      ctx.beginPath(); ctx.arc(s.x + r * 0.3, s.y - r * 1.1, r * 0.55, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(s.x + r * 0.5, s.y, r * 1.15, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+      const tones = ["#3e6034", "#4c6e3c", "#5d7f42", "#46683a"];
+      for (let k = 0; k < 3; k++) {
+        const ox = (hash2(seed, k, 113) - 0.5) * r * 1.5;
+        const oy = -r * (0.55 + hash2(seed, k, 115) * 0.75);
+        const cr = r * (0.55 + hash2(seed, k, 117) * 0.62);
+        ctx.globalAlpha = 0.82 + hash2(seed, k, 119) * 0.18;
+        ctx.fillStyle = tones[Math.floor(hash2(seed, k, 121) * tones.length)];
+        ctx.beginPath(); ctx.arc(s.x + ox, s.y + oy, cr, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "rgba(150,180,110,0.75)";
+      ctx.beginPath(); ctx.arc(s.x + r * 0.34, s.y - r * 1.18, r * 0.42, 0, Math.PI * 2); ctx.fill();
     } else {
       const wpx = Math.max(2, item.hse.w * s.scale), hpx = Math.max(1.6, item.hse.h * s.scale);
       ctx.fillStyle = item.hse.wall;
@@ -337,25 +462,75 @@ function drawFront(ctx, state, project) {
   if (state.sortie !== 3) return;
   const y = state.frontY;
   const left = project(-3200, y, 0), right = project(3200, y, 0);
-  const leftTop = project(-3200, y, 980), rightTop = project(3200, y, 980);
-  if (!left || !right || !leftTop || !rightTop) return;
-  const g = ctx.createLinearGradient(0, leftTop.y, 0, left.y);
-  g.addColorStop(0, "rgba(176,140,96,0.25)");
-  g.addColorStop(0.55, "rgba(156,114,70,0.82)");
-  g.addColorStop(1, "rgba(140,104,66,0.92)");
-  poly(ctx, [leftTop, rightTop, right, left], g);
-  // Boiling dust heads along the front's crest.
-  for (let i = 0; i < 26; i++) {
-    const fx = i / 25;
-    const x = leftTop.x + (rightTop.x - leftTop.x) * fx;
-    const yy = leftTop.y + (rightTop.y - leftTop.y) * fx + Math.sin(state.time * 2.2 + i * 1.7) * 5;
-    const r = 26 + hash2(i, 4, 61) * 44;
-    const rg = ctx.createRadialGradient(x, yy, 2, x, yy, r);
-    rg.addColorStop(0, "rgba(196,160,112,0.55)");
-    rg.addColorStop(1, "rgba(196,160,112,0)");
-    ctx.fillStyle = rg;
-    ctx.beginPath(); ctx.arc(x, yy, r, 0, Math.PI * 2); ctx.fill();
+  if (!left || !right) return;
+  // The front's ground shadow racing ahead of the dust, eating the
+  // fields (and the strip's far end) before the wall itself arrives.
+  const shL = project(-3200, y - 340, 0), shR = project(3200, y - 340, 0);
+  if (shL && shR) {
+    const sg = ctx.createLinearGradient(0, left.y, 0, shL.y);
+    sg.addColorStop(0, "rgba(74,56,34,0.52)");
+    sg.addColorStop(1, "rgba(74,56,34,0)");
+    poly(ctx, [left, right, shR, shL], sg);
   }
+  // Ragged crest silhouette: boiling heads at uneven heights, never a
+  // straight-topped band. Crest points are world-projected so the wall
+  // looms correctly as it closes on the strip.
+  const crest = [];
+  for (let i = 0; i <= 22; i++) {
+    const wx = -3200 + (6400 * i) / 22;
+    const alt = 560 + hash2(i, 2, 61) * 720 + Math.sin(state.time * 1.6 + i * 1.9) * 46;
+    const pt = project(wx, y, alt);
+    if (pt) crest.push(pt);
+  }
+  if (crest.length < 3) return;
+  const topY = Math.min(...crest.map((c) => c.y));
+  const g = ctx.createLinearGradient(0, topY, 0, left.y);
+  g.addColorStop(0, "rgba(186,148,100,0.34)");
+  g.addColorStop(0.4, "rgba(160,116,70,0.86)");
+  g.addColorStop(0.82, "rgba(138,98,58,0.96)");
+  g.addColorStop(1, "rgba(116,82,48,0.98)");
+  ctx.beginPath();
+  crest.forEach((c, i) => (i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)));
+  ctx.lineTo(right.x, right.y); ctx.lineTo(left.x, left.y); ctx.closePath();
+  ctx.fillStyle = g; ctx.fill();
+  // Dark churning base where the outflow scours the ground.
+  const bg = ctx.createLinearGradient(0, left.y - 54, 0, left.y + 8);
+  bg.addColorStop(0, "rgba(88,62,36,0)");
+  bg.addColorStop(1, "rgba(88,62,36,0.66)");
+  ctx.fillStyle = bg;
+  ctx.fillRect(Math.min(left.x, right.x), left.y - 54, Math.abs(right.x - left.x), 62);
+  // Boiling dust heads on the crest, wild sizes, lit tops/dark bellies.
+  for (let i = 0; i < 30; i++) {
+    const fx = hash2(i, 6, 63);
+    const x = left.x + (right.x - left.x) * fx;
+    const baseCrest = crest[Math.min(crest.length - 1, Math.floor(fx * crest.length))];
+    const yy = baseCrest.y + (hash2(i, 8, 63) - 0.5) * 30 + Math.sin(state.time * 2.4 + i * 1.7) * 5;
+    const r = 20 + Math.pow(hash2(i, 4, 61), 1.3) * 74;
+    const rg = ctx.createRadialGradient(x, yy - r * 0.34, 2, x, yy, r);
+    rg.addColorStop(0, "rgba(230,198,142,0.85)");
+    rg.addColorStop(0.55, "rgba(172,128,78,0.62)");
+    rg.addColorStop(1, "rgba(150,110,66,0)");
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.ellipse(x, yy, r * 1.25, r * 0.82, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // Horizontal dust streaks tearing south under the crest.
+  ctx.strokeStyle = "rgba(226,196,148,0.4)";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (let i = 0; i < 70; i++) {
+    const fx = hash2(i, 3, 67), fy = hash2(i, 5, 67);
+    const x = left.x + (right.x - left.x) * fx;
+    const yy = topY + 26 + fy * Math.max(20, left.y - topY - 40);
+    const len = 26 + hash2(i, 7, 67) * 70;
+    ctx.moveTo(x, yy); ctx.lineTo(x - len * 0.24, yy + len * 0.16);
+  }
+  ctx.stroke();
+  // Dust haze swallowing the sky above the wall.
+  const hz = ctx.createLinearGradient(0, 0, 0, Math.max(60, topY + 70));
+  hz.addColorStop(0, "rgba(172,138,94,0.2)");
+  hz.addColorStop(1, "rgba(172,138,94,0)");
+  ctx.fillStyle = hz;
+  ctx.fillRect(0, 0, W, Math.max(60, topY + 70));
 }
 
 function drawRingAndProbes(ctx, state, project) {
@@ -387,7 +562,7 @@ function drawRingAndProbes(ctx, state, project) {
     const s = project(probe.x, probe.y, probe.alt);
     if (!s) continue;
     const u = clamp(s.scale, 0.02, 0.5);
-    const canopyW = Math.max(17, 64 * u);
+    const canopyW = Math.max(26, 96 * u);
     // Canopy, lines, instrument box with a blinking beacon.
     ctx.fillStyle = "#e07830";
     ctx.beginPath(); ctx.ellipse(s.x, s.y - canopyW * 0.42, canopyW / 2, canopyW * 0.24, 0, Math.PI, 0); ctx.fill();
