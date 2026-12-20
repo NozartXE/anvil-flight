@@ -33,13 +33,30 @@ function poly(ctx, pts, fill) {
 }
 
 function drawSky(ctx, state) {
+  // Storm sky: deep teal-grey aloft cooling toward a warm horizon glow,
+  // so the cell sits in weather with depth, not on a flat wash.
   const g = ctx.createLinearGradient(0, 0, 0, HOR + 90);
-  g.addColorStop(0, "#5d7d88");
-  g.addColorStop(0.55, "#8fa8a8");
-  g.addColorStop(0.85, "#c3c8b4");
-  g.addColorStop(1, "#d8d2b2");
+  g.addColorStop(0, "#46626e");
+  g.addColorStop(0.34, "#6d8a90");
+  g.addColorStop(0.62, "#9db2a8");
+  g.addColorStop(0.86, "#c9c9ac");
+  g.addColorStop(1, "#e2d6ae");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
+  // Cool shadow mass upper-left, opposite the sun: the storm side.
+  const shade = ctx.createRadialGradient(W * 0.08, -40, 30, W * 0.08, -40, W * 0.62);
+  shade.addColorStop(0, "rgba(38,56,66,0.42)");
+  shade.addColorStop(0.6, "rgba(38,56,66,0.16)");
+  shade.addColorStop(1, "rgba(38,56,66,0)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, W, HOR + 40);
+  // Warm horizon glow band hugging the skyline, brightest sun-side.
+  const glow = ctx.createLinearGradient(0, HOR - 64, 0, HOR + 26);
+  glow.addColorStop(0, "rgba(246,224,168,0)");
+  glow.addColorStop(0.78, "rgba(246,224,168,0.34)");
+  glow.addColorStop(1, "rgba(246,224,168,0.1)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, HOR - 64, W, 90);
   // Sun glow low on the right, the light every cloud edge answers to.
   const sun = ctx.createRadialGradient(W * 0.86, 66, 8, W * 0.86, 66, 340);
   sun.addColorStop(0, "rgba(255,238,196,0.85)");
@@ -47,12 +64,18 @@ function drawSky(ctx, state) {
   sun.addColorStop(1, "rgba(250,224,170,0)");
   ctx.fillStyle = sun;
   ctx.fillRect(0, 0, W, HOR + 60);
-  // Far stratus shelves left and right of the cell.
-  ctx.fillStyle = "rgba(210,218,216,0.5)";
+  // Far stratus shelves left and right of the cell: lit top over a
+  // darker belly, two soft layers so the distance has thickness.
   for (let i = 0; i < 9; i++) {
     const x = hash2(i, 3, 21) * W, y = 34 + hash2(i, 5, 21) * 96;
     const rw = 130 + hash2(i, 7, 21) * 260;
-    ctx.beginPath(); ctx.ellipse(x, y, rw, 9 + hash2(i, 9, 21) * 10, 0, 0, Math.PI * 2); ctx.fill();
+    const rh = 9 + hash2(i, 9, 21) * 10;
+    ctx.fillStyle = "rgba(74,96,104,0.34)";
+    ctx.beginPath(); ctx.ellipse(x, y + rh * 0.62, rw * 0.94, rh * 0.78, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(216,224,218,0.52)";
+    ctx.beginPath(); ctx.ellipse(x, y, rw, rh, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(248,240,214,0.3)";
+    ctx.beginPath(); ctx.ellipse(x + rw * 0.22, y - rh * 0.42, rw * 0.55, rh * 0.42, 0, 0, Math.PI * 2); ctx.fill();
   }
   void state;
 }
@@ -140,18 +163,36 @@ function puff(ctx, x, y, rx, ry, tone, seed = 1, opts = {}) {
       ctx.fill();
     }
   }
-  // Striations: wind-sheared lines dragged across the flank.
-  ctx.strokeStyle = `rgba(30,40,50,${opts.striateAlpha ?? 0.3})`;
-  ctx.lineWidth = Math.max(1, ry * 0.07);
+  // Striations as broad, faint cloud banding — wide soft sheared
+  // layers across the flank, never thin lines that read as scratches.
+  // Each band is two passes: a very wide whisper under a narrower
+  // core, both round-capped and stopping short of the silhouette.
+  ctx.lineCap = "round";
+  const bandAlpha = (opts.striateAlpha ?? 0.3) * 0.62;
   const nStriate = opts.striations ?? 3;
   for (let sLine = 0; sLine < nStriate; sLine++) {
     const sf = nStriate === 1 ? 0.5 : sLine / (nStriate - 1);
     const yy = y - ry * 0.34 + sf * ry * 0.92 + (hash2(seed, sLine, 137) - 0.5) * ry * 0.22;
-    ctx.beginPath();
-    ctx.moveTo(x - rx * (0.98 - sf * 0.3), yy + ry * 0.3);
-    ctx.quadraticCurveTo(x + rx * (hash2(seed, sLine, 139) - 0.5) * 0.5, yy - ry * 0.08,
-      x + rx * (0.92 - sf * 0.24), yy - ry * (0.18 + hash2(seed, sLine, 141) * 0.2));
-    ctx.stroke();
+    const x0 = x - rx * (0.8 - sf * 0.24), y0 = yy + ry * 0.26;
+    const cxq = x + rx * (hash2(seed, sLine, 139) - 0.5) * 0.5, cyq = yy - ry * 0.08;
+    const x1 = x + rx * (0.76 - sf * 0.2), y1 = yy - ry * (0.16 + hash2(seed, sLine, 141) * 0.18);
+    for (const [wScale, aScale, dy] of [[0.3, 0.34, ry * 0.05], [0.15, 0.62, 0]]) {
+      ctx.strokeStyle = `rgba(34,46,56,${bandAlpha * aScale})`;
+      ctx.lineWidth = Math.max(1.6, ry * wScale);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 + dy);
+      ctx.quadraticCurveTo(cxq, cyq + dy, x1, y1 + dy);
+      ctx.stroke();
+    }
+    // Faint lit lip above some bands: sheared layers catching light.
+    if (hash2(seed, sLine, 143) > 0.45) {
+      ctx.strokeStyle = `rgba(240,242,230,${bandAlpha * 0.4})`;
+      ctx.lineWidth = Math.max(1.4, ry * 0.11);
+      ctx.beginPath();
+      ctx.moveTo(x0 + rx * 0.1, y0 - ry * 0.17);
+      ctx.quadraticCurveTo(cxq, cyq - ry * 0.17, x1 - rx * 0.08, y1 - ry * 0.15);
+      ctx.stroke();
+    }
   }
   ctx.restore();
   // Hard sun rim on the upper right arc. Anvil heads pass a low rim
@@ -439,6 +480,20 @@ function drawGround(ctx, state, terrain, project) {
         gs * (0.55 + hash2(i, k, 109) * 0.7), 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+  // Hedgerow seams stitching the far bands into fields: broken dark
+  // boundary strokes at uneven depths, never continuous ruled lines.
+  ctx.lineCap = "round";
+  for (let i = 0; i < 42; i++) {
+    const hy = HOR + 4 + Math.pow(hash2(i, 21, 229), 1.55) * 116;
+    const hx = hash2(i, 23, 229) * W;
+    const hlen = 36 + hash2(i, 25, 229) * (60 + (hy - HOR) * 1.1);
+    ctx.strokeStyle = `rgba(52,74,42,${0.16 + hash2(i, 27, 229) * 0.2})`;
+    ctx.lineWidth = 1 + (hy - HOR) * 0.022;
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.quadraticCurveTo(hx + hlen * 0.5, hy + (hash2(i, 29, 229) - 0.5) * 5, hx + hlen, hy + (hash2(i, 31, 229) - 0.5) * 7);
+    ctx.stroke();
   }
   // Roads and the river running through to the horizon (perspective lines).
   for (const [vx, bx, col, lw] of [
@@ -763,6 +818,65 @@ function drawFront(ctx, state, project) {
     ctx.quadraticCurveTo(x, y - bow, x + len / 2, y + bow * 0.25);
     ctx.stroke();
   }
+  // Depth-layered rolling lobes through the wall BODY: the face below
+  // the crest boils in three depth planes — far lobes small and pale,
+  // near lobes large with a dark under-roll shadow cast on the lobe
+  // below and a lit crown near wall tone. Scale varies wildly; crowns
+  // stay muted (no bright spots, no clean ovals) and shadow is always
+  // answered by a lit crown, so the wall gains volume without going
+  // darker overall.
+  for (let layer = 0; layer < 3; layer++) {
+    const count = layer === 0 ? 34 : layer === 1 ? 26 : 17;
+    for (let i = 0; i < count; i++) {
+      const seed = layer * 317 + i * 43 + 19;
+      const fx = hash2(seed, 1, 221);
+      const fy = 0.06 + Math.pow(hash2(seed, 2, 221), 0.9) * 0.9;
+      const x = left.x + (right.x - left.x) * fx
+        + Math.sin(state.time * (0.5 + layer * 0.35) + i * 1.73) * (2 + layer * 2.4);
+      const y = topY + fy * wallH;
+      const depthK = 0.52 + layer * 0.42; // far plane small, near plane big
+      const r = (26 + Math.pow(hash2(seed, 3, 221), 1.3) * 104) * depthK * (0.7 + fy * 0.55);
+      const aK = 0.55 + layer * 0.34;
+      // Inter-lobe shadow: this lobe's under-roll darkening what is
+      // beneath it — offset down and sun-opposite, ragged, soft-edged.
+      const shG = ctx.createRadialGradient(x - r * 0.18, y + r * 0.34, 2, x - r * 0.1, y + r * 0.4, r * 1.05);
+      shG.addColorStop(0, `rgba(78,50,26,${0.2 * aK})`);
+      shG.addColorStop(0.55, `rgba(82,54,28,${0.13 * aK})`);
+      shG.addColorStop(1, "rgba(82,54,28,0)");
+      ctx.fillStyle = shG;
+      blobPath(ctx, x - r * 0.1, y + r * 0.38, r * (1.15 + hash2(seed, 4, 221) * 0.55),
+        r * (0.42 + hash2(seed, 5, 221) * 0.3), seed * 3 + 1);
+      ctx.fill();
+      // Lobe body: cluster of ragged sub-blobs, mid wall tone.
+      const parts = 3 + Math.floor(hash2(seed, 6, 221) * 3);
+      for (let p = 0; p < parts; p++) {
+        const ps = seed * 7 + p * 13 + 5;
+        const px = x + (hash2(ps, 1, 223) - 0.5) * r * 1.7;
+        const py = y + (hash2(ps, 2, 223) - 0.5) * r * 0.52;
+        const pr = r * (0.44 + hash2(ps, 3, 223) * 0.58);
+        const rg = ctx.createRadialGradient(px + pr * 0.3, py - pr * 0.45, 2, px, py + pr * 0.12, pr);
+        rg.addColorStop(0, `rgba(222,186,130,${0.17 * aK})`);
+        rg.addColorStop(0.45, `rgba(186,142,90,${0.15 * aK})`);
+        rg.addColorStop(0.82, "rgba(172,128,78,0)");
+        rg.addColorStop(1, "rgba(172,128,78,0)");
+        ctx.fillStyle = rg;
+        blobPath(ctx, px, py, pr * (1.1 + hash2(ps, 4, 223) * 0.8),
+          pr * (0.42 + hash2(ps, 5, 223) * 0.4), ps);
+        ctx.fill();
+      }
+      // Lit rolling crown on the near planes only: a broken muted arc
+      // hugging the lobe top, answering its shadow with volume.
+      if (layer > 0 && hash2(seed, 7, 221) > 0.3) {
+        ctx.strokeStyle = `rgba(234,202,150,${(0.13 + hash2(seed, 8, 221) * 0.13) * aK})`;
+        ctx.lineWidth = Math.max(1.6, r * 0.1);
+        const a0 = Math.PI * (1.06 + hash2(seed, 9, 221) * 0.24);
+        ctx.beginPath();
+        ctx.ellipse(x + r * 0.08, y - r * 0.1, r * (0.78 + hash2(seed, 10, 221) * 0.3),
+          r * 0.46, 0, a0, a0 + Math.PI * (0.34 + hash2(seed, 11, 221) * 0.36));
+        ctx.stroke();
+      }
+    }
+  }
   // Scalloped shadow just under the crest line: boiling overhang
   // shading that breaks the smooth dune-like crest edge.
   for (let i = 0; i < crest.length; i++) {
@@ -1020,23 +1134,36 @@ function drawWeather(ctx, state) {
 function drawResultHaze(ctx, state) {
   if (state.status === "flying") return;
   const cx = W / 2, cy = 158;
-  const g = ctx.createRadialGradient(cx, cy, 30, cx, cy, 380);
-  g.addColorStop(0, "rgba(216,224,212,0.42)");
-  g.addColorStop(0.55, "rgba(210,220,208,0.3)");
+  // Very wide feather with alpha reaching zero long before the edge:
+  // the thinning behind the panel must have no readable boundary —
+  // a tighter falloff left a pale smudge rim around the footprint.
+  const g = ctx.createRadialGradient(cx, cy, 24, cx, cy, 560);
+  g.addColorStop(0, "rgba(216,224,212,0.4)");
+  g.addColorStop(0.34, "rgba(212,221,209,0.3)");
+  g.addColorStop(0.62, "rgba(210,220,208,0.16)");
+  g.addColorStop(0.85, "rgba(210,220,208,0.045)");
   g.addColorStop(1, "rgba(210,220,208,0)");
   ctx.save();
-  ctx.translate(cx, cy); ctx.scale(1, 0.42); ctx.translate(-cx, -cy);
+  ctx.translate(cx, cy); ctx.scale(1, 0.4); ctx.translate(-cx, -cy);
   ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(cx, cy, 380, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, 560, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
-  // Ragged pale wisps breaking the remaining dark edge above the panel.
+  // Pale wisps above the panel, each a radial gradient fading to
+  // zero at its own edge — flat-filled blobs left a smudge outline.
   for (let i = 0; i < 14; i++) {
-    const x = cx - 300 + hash2(i, 3, 211) * 600;
-    const y = 74 + hash2(i, 5, 211) * 62;
-    const r = 34 + hash2(i, 7, 211) * 66;
-    ctx.fillStyle = `rgba(222,228,216,${0.1 + hash2(i, 9, 211) * 0.13})`;
-    blobPath(ctx, x, y, r, r * (0.3 + hash2(i, 11, 211) * 0.22), i * 61 + 17);
-    ctx.fill();
+    const x = cx - 320 + hash2(i, 3, 211) * 640;
+    const y = 70 + hash2(i, 5, 211) * 66;
+    const r = 52 + hash2(i, 7, 211) * 92;
+    const wa = 0.07 + hash2(i, 9, 211) * 0.09;
+    const wg = ctx.createRadialGradient(x, y, 2, x, y, r);
+    wg.addColorStop(0, `rgba(222,228,216,${wa})`);
+    wg.addColorStop(0.6, `rgba(222,228,216,${wa * 0.45})`);
+    wg.addColorStop(1, "rgba(222,228,216,0)");
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(1, 0.34 + hash2(i, 11, 211) * 0.2); ctx.translate(-x, -y);
+    ctx.fillStyle = wg;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
 }
 
