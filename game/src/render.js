@@ -108,8 +108,8 @@ function blobPath(ctx, x, y, rx, ry, seed) {
 function puff(ctx, x, y, rx, ry, tone, seed = 1, opts = {}) {
   const g = ctx.createRadialGradient(x + rx * 0.45, y - ry * 0.85, rx * 0.08, x - rx * 0.2, y + ry * 0.3, rx * 1.25);
   g.addColorStop(0, tone.lit);
-  g.addColorStop(0.42, tone.mid);
-  g.addColorStop(0.78, tone.dark);
+  g.addColorStop(0.55, tone.mid);
+  g.addColorStop(0.88, tone.dark);
   g.addColorStop(1, tone.belly);
   puffPath(ctx, x, y, rx, ry, seed, opts.roundBottom, opts);
   ctx.fillStyle = g;
@@ -134,8 +134,8 @@ function puff(ctx, x, y, rx, ry, tone, seed = 1, opts = {}) {
       const by = y + ry * (0.05 + hash2(seed, b, 159) * 0.75);
       const br = rx * (0.16 + hash2(seed, b, 161) * 0.3);
       ctx.fillStyle = hash2(seed, b, 163) > 0.42
-        ? `rgba(18,26,34,${0.08 + hash2(seed, b, 165) * 0.14})`
-        : `rgba(226,234,230,${0.08 + hash2(seed, b, 165) * 0.14})`;
+        ? `rgba(18,26,34,${0.04 + hash2(seed, b, 165) * 0.08})`
+        : `rgba(226,234,230,${0.05 + hash2(seed, b, 165) * 0.09})`;
       blobPath(ctx, bx, by, br, br * (0.34 + hash2(seed, b, 167) * 0.4), seed * 3 + b * 17);
       ctx.fill();
     }
@@ -168,8 +168,8 @@ function puff(ctx, x, y, rx, ry, tone, seed = 1, opts = {}) {
 }
 
 const TONES = {
-  base: { lit: "#64737f", mid: "#43525e", dark: "#2b3842", belly: "#1a242e", rim: "rgba(240,220,180,0.3)" },
-  mid: { lit: "#d8e0dc", mid: "#8496a0", dark: "#4c5d6a", belly: "#303f4c", rim: "rgba(255,236,196,0.7)" },
+  base: { lit: "#7e8d97", mid: "#5d6e79", dark: "#40515d", belly: "#2d3c47", rim: "rgba(240,220,180,0.3)" },
+  mid: { lit: "#e4eae4", mid: "#9db0b1", dark: "#677b86", belly: "#475965", rim: "rgba(255,236,196,0.7)" },
   top: { lit: "#f6f0e0", mid: "#bfcbc9", dark: "#7c8b93", belly: "#4c5c66", rim: "rgba(255,240,205,0.95)" },
 };
 
@@ -239,8 +239,8 @@ function drawStorm(ctx, state, project) {
       const hy = y + (hash2(i, tier, 41) - 0.5) * towerH * 0.17;
       const seed = tier * 61 + i * 7 + 11;
       const headOpts = {
-        rim: 0.5, lump: 0.54, under: 0.8, texture: true, belly: 0.82,
-        striations: 5, striateAlpha: 0.3,
+        rim: 0.68, lump: 0.38, under: 0.8, texture: true, belly: 0.56,
+        striations: 3, striateAlpha: 0.17,
         lean: (hash2(i, tier, 169) - 0.5) * 0.34,
       };
       puff(ctx, x, hy, rx, ry, tone, seed, headOpts);
@@ -254,14 +254,14 @@ function drawStorm(ctx, state, project) {
           rx * (0.42 + hash2(seed, s, 177) * 0.4),
           ry * (0.5 + hash2(seed, s, 179) * 0.45),
           tone, seed * 5 + s * 31 + 3,
-          { rim: 0.55, lump: 0.58, under: 0.85, texture: true, belly: 0.82, striations: 3, striateAlpha: 0.28 });
+          { rim: 0.62, lump: 0.42, under: 0.85, texture: true, belly: 0.56, striations: 2, striateAlpha: 0.16 });
       }
     }
     // One small satellite lump breaking the tier edge.
     const side = hash2(tier, 9, 49) > 0.5 ? 1 : -1;
     puff(ctx, cx + side * halfW * (1.02 + hash2(tier, 11, 49) * 0.3) + t * towerW * 0.16,
       y - towerH * 0.03, towerW * (0.09 + hash2(tier, 13, 49) * 0.07), towerH * 0.1, tone, 700 + tier * 19,
-      { rim: 0.5, lump: 0.56, under: 0.85, texture: true, belly: 0.82, striations: 4, striateAlpha: 0.3 });
+      { rim: 0.62, lump: 0.42, under: 0.85, texture: true, belly: 0.56, striations: 2, striateAlpha: 0.17 });
     // Ragged toothed shadow under the tier — broken segments with
     // hanging teeth at uneven depths, NEVER one clean ellipse arc
     // (that arc is what turned each tier into a saucer rim).
@@ -276,7 +276,7 @@ function drawStorm(ctx, state, project) {
       const sag1 = Math.sin(Math.min(1, sf1) * Math.PI) * towerH * 0.035;
       const sy0 = y + towerH * 0.07 + sag0 + (hash2(tier, seg, 185) - 0.5) * towerH * 0.045;
       const sy1 = y + towerH * 0.07 + sag1 + (hash2(tier, seg + 40, 185) - 0.5) * towerH * 0.045;
-      ctx.strokeStyle = `rgba(22,30,38,${0.26 + hash2(tier, seg, 187) * 0.3})`;
+      ctx.strokeStyle = `rgba(22,30,38,${0.15 + hash2(tier, seg, 187) * 0.19})`;
       ctx.lineWidth = Math.max(1.3, towerH * (0.012 + hash2(tier, seg, 189) * 0.02));
       ctx.beginPath();
       ctx.moveTo(sx0, sy0);
@@ -286,7 +286,7 @@ function drawStorm(ctx, state, project) {
       if (hash2(tier, seg, 191) > 0.45) {
         const tx = (sx0 + sx1) / 2 + (hash2(tier, seg, 193) - 0.5) * towerW * 0.05;
         const tr = towerW * (0.035 + hash2(tier, seg, 195) * 0.055);
-        ctx.fillStyle = `rgba(24,33,42,${0.3 + hash2(tier, seg, 197) * 0.28})`;
+        ctx.fillStyle = `rgba(24,33,42,${0.17 + hash2(tier, seg, 197) * 0.17})`;
         blobPath(ctx, tx, Math.max(sy0, sy1) + tr * 0.5, tr, tr * (0.9 + hash2(tier, seg, 199) * 0.9),
           tier * 101 + seg * 13);
         ctx.fill();
@@ -299,9 +299,9 @@ function drawStorm(ctx, state, project) {
   // wildly different size, drop, aspect and lean, pale low-contrast
   // bellies — a sagging storm underside, never a row of dark beads.
   const mammaTones = [
-    { lit: "#d6ded8", mid: "#95a6ad", dark: "#667985", belly: "#4e606b", rim: "rgba(255,240,205,0.4)" },
-    { lit: "#c9d4d2", mid: "#879aa2", dark: "#5b6e79", belly: "#465763", rim: "rgba(255,240,205,0.35)" },
-    { lit: "#e0e4da", mid: "#a3b2b2", dark: "#72858c", belly: "#576a72", rim: "rgba(255,240,205,0.45)" },
+    { lit: "#e2e8e0", mid: "#aebfc0", dark: "#82969e", belly: "#647982", rim: "rgba(255,240,205,0.4)" },
+    { lit: "#d8e2de", mid: "#a2b4b8", dark: "#758b94", belly: "#5c707a", rim: "rgba(255,240,205,0.35)" },
+    { lit: "#eaeee2", mid: "#bcc8c2", dark: "#8ea2a6", belly: "#6e838a", rim: "rgba(255,240,205,0.45)" },
   ];
   let mammaX = cx - towerW * 1.04;
   for (let c = 0; c < 9 && mammaX < cx + towerW * 1.82; c++) {
@@ -318,7 +318,7 @@ function drawStorm(ctx, state, project) {
       const ry = rx * (0.42 + hash2(seed, 9, 33) * 1.15) + towerH * 0.012;
       const y = topY + drop;
       ctx.save();
-      ctx.globalAlpha = 0.8 + hash2(seed, 11, 33) * 0.2;
+      ctx.globalAlpha = 0.64 + hash2(seed, 11, 33) * 0.2;
       // Faint contact shadow only — a strong one stamps each pouch out
       // as a separate dark bead against the tower.
       ctx.fillStyle = `rgba(22,30,38,${0.05 + hash2(seed, 13, 33) * 0.08})`;
@@ -326,10 +326,10 @@ function drawStorm(ctx, state, project) {
       ctx.fill();
       puff(ctx, x, y, rx, ry, mammaTones[Math.floor(hash2(seed, 15, 33) * 3)], seed, {
         rim: 0.14 + hash2(seed, 17, 33) * 0.16, roundBottom: true,
-        belly: 0.32 + hash2(seed, 19, 33) * 0.3, // low-contrast belly
+        belly: 0.16 + hash2(seed, 19, 33) * 0.2, // low-contrast belly
         lump: 0.58 + hash2(seed, 27, 33) * 0.3,
         lean: (hash2(seed, 29, 33) - 0.5) * 0.5,
-        striations: 2, striateAlpha: 0.16,
+        striations: 1, striateAlpha: 0.08,
       });
       // Lit shoulder on some pouches only, broken arc, varied strength.
       if (hash2(seed, 31, 33) > 0.38) {
@@ -348,7 +348,8 @@ function drawStorm(ctx, state, project) {
     const fx = i / 7 - 0.5;
     const rx = towerW * (0.22 + hash2(i, 2, 51) * 0.24);
     puff(ctx, cx + fx * towerW * 1.9 + (hash2(i, 4, 51) - 0.5) * towerW * 0.2,
-      baseY + towerH * (0.01 + hash2(i, 6, 51) * 0.045), rx, towerH * 0.065, TONES.base, 900 + i * 23);
+      baseY + towerH * (0.01 + hash2(i, 6, 51) * 0.045), rx, towerH * 0.065, TONES.base, 900 + i * 23,
+      { rim: 0.5, lump: 0.4, belly: 0.6, striations: 2, striateAlpha: 0.16 });
   }
   // Lightning: branched bolt from base to fields, brief and bright.
   const bolt = lightningAt(state.time);
@@ -677,7 +678,7 @@ function drawFront(ctx, state, project) {
     const y = topY + 12 + fy * (wallH - 6);
     const r = 24 + Math.pow(hash2(i, 25, 141), 1.35) * 96 * (0.55 + fy * 0.65);
     const dark = hash2(i, 27, 141) > 0.46;
-    const a = 0.07 + hash2(i, 29, 141) * 0.11;
+    const a = 0.11 + hash2(i, 29, 141) * 0.14;
     // Each lobe is a CLUSTER of 3-5 overlapping ragged blobs at uneven
     // offsets/scales with a fast-fading gradient — the union has no
     // oval outline left to read as a pale trace on the wall.
@@ -689,14 +690,14 @@ function drawFront(ctx, state, project) {
       const pr = r * (0.34 + hash2(seed, 3, 201) * 0.52);
       const rg = ctx.createRadialGradient(px, py - pr * 0.4, 2, px, py + pr * 0.14, pr);
       if (dark) {
-        rg.addColorStop(0, `rgba(102,70,38,${a * 0.55})`);
-        rg.addColorStop(0.38, `rgba(92,62,34,${a * 0.7})`);
-        rg.addColorStop(0.72, "rgba(92,62,34,0)");
+        rg.addColorStop(0, `rgba(96,64,34,${a * 0.85})`);
+        rg.addColorStop(0.42, `rgba(88,58,32,${a * 0.95})`);
+        rg.addColorStop(0.8, "rgba(88,58,32,0)");
         rg.addColorStop(1, "rgba(92,62,34,0)");
       } else {
-        rg.addColorStop(0, `rgba(238,206,150,${a * 0.78})`);
-        rg.addColorStop(0.34, `rgba(214,172,112,${a * 0.34})`);
-        rg.addColorStop(0.68, "rgba(214,172,112,0)");
+        rg.addColorStop(0, `rgba(242,212,156,${a * 1.05})`);
+        rg.addColorStop(0.4, `rgba(220,178,116,${a * 0.6})`);
+        rg.addColorStop(0.8, "rgba(220,178,116,0)");
         rg.addColorStop(1, "rgba(214,172,112,0)");
       }
       ctx.fillStyle = rg;
@@ -707,7 +708,7 @@ function drawFront(ctx, state, project) {
   }
   // Small tight knots where lobes collide — the grain of the churn,
   // ragged blobs in pairs, never single pale ovals.
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 115; i++) {
     const fx = hash2(i, 35, 143), fy = Math.pow(hash2(i, 37, 143), 0.9);
     const x = left.x + (right.x - left.x) * fx;
     const y = topY + 10 + fy * wallH;
@@ -716,8 +717,8 @@ function drawFront(ctx, state, project) {
     for (let p = 0; p < 2; p++) {
       const seed = i * 29 + p * 11 + 5;
       ctx.fillStyle = darkKnot
-        ? `rgba(84,56,30,${0.07 + hash2(seed, 43, 143) * 0.11})`
-        : `rgba(242,214,160,${0.045 + hash2(seed, 43, 143) * 0.08})`;
+        ? `rgba(80,52,28,${0.11 + hash2(seed, 43, 143) * 0.14})`
+        : `rgba(244,218,166,${0.07 + hash2(seed, 43, 143) * 0.1})`;
       blobPath(ctx, x + (hash2(seed, 1, 203) - 0.5) * r * 1.1,
         y + (hash2(seed, 2, 203) - 0.5) * r * 0.55,
         r * (0.7 + hash2(seed, 3, 203) * 0.8), r * (0.32 + hash2(seed, 4, 203) * 0.4), seed);
@@ -735,9 +736,9 @@ function drawFront(ctx, state, project) {
     const bow = (hash2(i, 53, 145) - 0.32) * 34;
     const lit = hash2(i, 55, 145) > 0.52;
     ctx.strokeStyle = lit
-      ? `rgba(240,210,156,${0.16 + hash2(i, 57, 145) * 0.2})`
-      : `rgba(88,58,32,${0.18 + hash2(i, 57, 145) * 0.22})`;
-    ctx.lineWidth = 1.6 + hash2(i, 59, 145) * 3.6;
+      ? `rgba(242,214,160,${0.21 + hash2(i, 57, 145) * 0.22})`
+      : `rgba(82,52,28,${0.22 + hash2(i, 57, 145) * 0.23})`;
+    ctx.lineWidth = 2 + hash2(i, 59, 145) * 4.4;
     ctx.beginPath();
     ctx.moveTo(x - len / 2, y + bow * 0.4);
     ctx.quadraticCurveTo(x, y - bow, x + len / 2, y + bow * 0.25);
