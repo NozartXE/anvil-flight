@@ -2,7 +2,7 @@
 // hull and probe gauges, the storm clock, a radar minimap of the cell,
 // and the result panel kept small and high so the aircraft stays visible.
 import { PLANE, VIEW, WORLD } from "./config.js";
-import { clamp } from "./random.js";
+import { clamp, hash2 } from "./random.js";
 import { headingDeg } from "./flight.js";
 
 const { w: W, h: H } = VIEW;
@@ -52,17 +52,56 @@ function drawMinimap(ctx, state) {
   ctx.strokeStyle = "rgba(140,230,200,0.65)";
   ctx.beginPath(); ctx.moveTo(cx, cy);
   ctx.lineTo(cx + Math.cos(sweep) * r, cy + Math.sin(sweep) * r); ctx.stroke();
-  // The cell: red core, amber hail, green rain — weather radar colours.
+  // The cell as a radar echo, not a bullseye: irregular seeded outlines,
+  // each hotter layer offset from the last, a hook appendage curling
+  // south-west, and speckle rain around the shield. Green rain shield,
+  // yellow heavy rain, orange/red hail core — weather-radar colours.
   const cell = toMap(WORLD.cell.x, WORLD.cell.y);
-  const blobs = [
-    [WORLD.cell.radius * 0.0165, "rgba(92,168,96,0.55)"],
-    [WORLD.cell.radius * 0.011, "rgba(232,196,64,0.6)"],
-    [WORLD.hailCore.radius * 0.0165, "rgba(216,84,52,0.75)"],
-  ];
-  for (const [rr, color] of blobs) {
+  const echo = (ex, ey, rx, ry, seed, color) => {
+    const n = 15;
     ctx.fillStyle = color;
-    ctx.beginPath(); ctx.arc(cell.x, cell.y, rr, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const lump = 0.66 + hash2(seed, i % n, 151) * 0.52;
+      const px = ex + Math.cos(a) * rx * lump;
+      const py = ey + Math.sin(a) * ry * lump;
+      if (i === 0) ctx.moveTo(px, py);
+      else {
+        const pa = ((i - 0.5) / n) * Math.PI * 2;
+        ctx.quadraticCurveTo(ex + Math.cos(pa) * rx * 1.02, ey + Math.sin(pa) * ry * 1.02, px, py);
+      }
+    }
+    ctx.closePath(); ctx.fill();
+  };
+  echo(cell.x - 13, cell.y + 15, 13, 8, 71, "rgba(92,168,96,0.4)"); // hook appendage
+  echo(cell.x, cell.y, 33, 26, 73, "rgba(92,168,96,0.5)");
+  echo(cell.x - 3, cell.y + 3, 22, 17, 79, "rgba(232,196,64,0.62)");
+  echo(cell.x + 2, cell.y + 4, 13.5, 10.5, 83, "rgba(232,122,52,0.8)");
+  echo(cell.x + 3, cell.y + 5, 7, 5.5, 89, "rgba(216,64,52,0.92)");
+  // Speckle rain cells scattered around the main shield.
+  for (let i = 0; i < 16; i++) {
+    const a = hash2(i, 2, 157) * Math.PI * 2;
+    const d = 30 + hash2(i, 4, 157) * 26;
+    ctx.fillStyle = `rgba(110,190,120,${0.25 + hash2(i, 6, 157) * 0.35})`;
+    ctx.beginPath();
+    ctx.ellipse(cell.x + Math.cos(a) * d, cell.y + Math.sin(a) * d * 0.78,
+      2.5 + hash2(i, 8, 157) * 4.5, 1.8 + hash2(i, 10, 157) * 3, a, 0, Math.PI * 2);
+    ctx.fill();
   }
+  // Cardinal ticks so the dial reads as an instrument, not a bubble.
+  ctx.strokeStyle = "rgba(170,210,208,0.6)"; ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+    ctx.moveTo(cx + Math.cos(a) * (r - 7), cy + Math.sin(a) * (r - 7));
+    ctx.lineTo(cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2));
+  }
+  ctx.stroke();
+  ctx.fillStyle = "rgba(226,236,232,0.9)";
+  ctx.font = "700 10px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("N", cx, cy - r + 15);
+  ctx.textAlign = "left";
   // Gust front line walking south.
   if (state.sortie === 3) {
     const a = toMap(-3200, state.frontY), b = toMap(3200, state.frontY);
@@ -74,7 +113,9 @@ function drawMinimap(ctx, state) {
   // Ring, strip, probes, aircraft.
   const ring = toMap(WORLD.ring.x, WORLD.ring.y);
   ctx.strokeStyle = AMBER; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(ring.x, ring.y, 7, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.arc(ring.x, ring.y, 10, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
   const strip = toMap(WORLD.strip.x, WORLD.strip.y);
   ctx.fillStyle = "#f2f4ec";
   ctx.fillRect(strip.x - 2, strip.y - 9, 4, 18);
